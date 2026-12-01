@@ -223,8 +223,8 @@ The above command will use the S3-compatible object store. Other configuration f
 ### Using the Object Store Backed File Server (Optional)
 
 - Download an object: `curl -X GET http://<hostname>:<port>/static/{file_path} -o {filename}`
-- Upload an object: `curl -X POST http://<hostname>:<port>/static/{file_path} --data-binary @{filename}`
-- Upsert an object: `curl -X PUT http://<hostname>:<port>/static/{file_path} --data-binary @{filename}`
+- Upload an object: `curl -X POST http://<hostname>:<port>/static/{file_path} -F "file=@{filename}"`
+- Upsert an object: `curl -X PUT http://<hostname>:<port>/static/{file_path} -F "file=@{filename}"`
 - Delete an object: `curl -X DELETE http://<hostname>:<port>/static/{file_path}`
 
 If any of the loading scripts were run and the files are in the object store, example commands are:

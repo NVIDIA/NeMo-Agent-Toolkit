@@ -176,22 +176,22 @@ object_stores:
     bucket_name: my-bucket
 ```
 
-This enables HTTP endpoints for object store operations:
+This enables HTTP endpoints for object store operations on the NeMo Agent Toolkit server, which listens on port 8000 by default. The `POST` and `PUT` endpoints expect the file as a multipart form field named `file`, so use the `curl` `-F` option to upload a file:
 - **PUT** `/static/{file_path}` - Create or replace an object at the given path (upsert)
   ```console
-  $ curl -X PUT --data-binary @data.txt http://localhost:9000/static/folder/data.txt
+  $ curl -X PUT -F "file=@data.txt" http://localhost:8000/static/folder/data.txt
   ```
 - **GET** `/static/{file_path}` - Download an object
   ```console
-  $ curl -X GET http://localhost:9000/static/folder/data.txt
+  $ curl -X GET http://localhost:8000/static/folder/data.txt
   ```
 - **POST** `/static/{file_path}` - Upload a new object
   ```console
-  $ curl -X POST --data-binary @data_new.txt http://localhost:9000/static/folder/data.txt
+  $ curl -X POST -F "file=@data_new.txt" http://localhost:8000/static/folder/data.txt
   ```
 - **DELETE** `/static/{file_path}` - Delete an object
   ```console
-  $ curl -X DELETE http://localhost:9000/static/folder/data.txt
+  $ curl -X DELETE http://localhost:8000/static/folder/data.txt
   ```
 
 ## Examples
