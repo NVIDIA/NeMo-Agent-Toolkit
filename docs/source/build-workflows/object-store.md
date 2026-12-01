@@ -187,7 +187,7 @@ This enables HTTP endpoints for object store operations on the NeMo Agent Toolki
   ```
 - **POST** `/static/{file_path}` - Upload a new object
   ```console
-  $ curl -X POST -F "file=@data_new.txt" http://localhost:8000/static/folder/data_new.txt
+  $ curl -X POST -F "file=@data.txt" http://localhost:8000/static/folder/data_new.txt
   ```
 - **DELETE** `/static/{file_path}` - Delete an object
   ```console
