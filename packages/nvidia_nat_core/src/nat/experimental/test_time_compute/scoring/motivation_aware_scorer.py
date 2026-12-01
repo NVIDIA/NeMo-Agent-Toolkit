@@ -83,7 +83,8 @@ class MotivationAwareScorer(StrategyBase):
             response = (await scoring_model.ainvoke(prompt)).content
             response = remove_r1_think_tags(response or "")
 
-            match = re.search(r'FINAL SCORE:\s*([\d.]+)', response)
+            # A sentence-ending period after the score is not part of the number
+            match = re.search(r'FINAL SCORE:\s*(\d*\.?\d+)', response)
             if not match:
                 logger.warning(f"Could not parse score from response: {response}")
                 return 0.0
