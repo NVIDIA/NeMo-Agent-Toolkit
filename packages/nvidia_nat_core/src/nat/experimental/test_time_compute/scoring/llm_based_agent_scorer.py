@@ -96,7 +96,8 @@ class LLMBasedAgentScorer(StrategyBase):
             raise ValueError("Unable to parse the score from the LLM response.")
 
         response = response.strip()
-        match = re.search(r'FINAL SCORE:\s*([\d.]+)', response)
+        # A sentence-ending period after the score is not part of the number
+        match = re.search(r'FINAL SCORE:\s*(\d*\.?\d+)', response)
         if not match:
             logger.warning(f"Could not parse the score from the response: {response}.")
             score_str = '0.0'
