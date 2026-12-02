@@ -477,10 +477,12 @@ class TestMCPOAuth2Provider:
             started.set()
             await asyncio.Future()
 
+        response = httpx.Response(401)
         with patch.object(provider._discoverer, "discover", side_effect=wait_for_metadata):
-            task = asyncio.create_task(provider._discover_and_register_locked())
+            task = asyncio.create_task(provider.authenticate(user_id="test_user", response=response))
             try:
                 await asyncio.wait_for(started.wait(), timeout=5)
+                assert provider._discover_register_lock.locked()
             finally:
                 task.cancel()
                 with pytest.raises(asyncio.CancelledError):
