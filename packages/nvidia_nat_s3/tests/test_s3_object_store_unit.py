@@ -18,9 +18,61 @@ from unittest.mock import patch
 
 import pytest
 from aiobotocore.stub import AioStubber
+from botocore.exceptions import ClientError
 
 from nat.data_models.object_store import NoSuchKeyError
 from nat.plugins.s3.s3_object_store import S3ObjectStore
+
+
+async def test_bucket_creation_failure_closes_client_and_allows_retry():
+    """A failed setup must not leave an open client or poison the next entry."""
+    store = S3ObjectStore(bucket_name="test-bucket",
+                          endpoint_url=None,
+                          access_key="testing",
+                          secret_key="testing",
+                          region="us-east-1")
+    client_context = AsyncMock()
+    client = client_context.__aenter__.return_value
+    client.meta.region_name = "us-east-1"
+    client.head_bucket.side_effect = [ClientError({"Error": {"Code": "404"}}, "HeadBucket"), None]
+    client.create_bucket.side_effect = ClientError({"Error": {"Code": "AccessDenied"}}, "CreateBucket")
+
+    with patch.object(store.session, "create_client", return_value=client_context):
+        with pytest.raises(ClientError, match="AccessDenied"):
+            async with store:
+                pass
+        client_context.__aexit__.assert_awaited_once()
+        assert store._client is None
+        assert store._client_context is None
+
+        async with store as opened_store:
+            assert opened_store is store
+        assert client_context.__aenter__.await_count == 2
+        assert client_context.__aexit__.await_count == 2
+
+
+async def test_client_entry_failure_clears_connection_state():
+    """A context that fails to enter cannot block later attempts."""
+    store = S3ObjectStore(bucket_name="test-bucket",
+                          endpoint_url=None,
+                          access_key="testing",
+                          secret_key="testing",
+                          region="us-east-1")
+    failed_context = AsyncMock()
+    failed_context.__aenter__.side_effect = RuntimeError("client unavailable")
+    ready_context = AsyncMock()
+
+    with patch.object(store.session, "create_client", side_effect=[failed_context, ready_context]):
+        with pytest.raises(RuntimeError, match="client unavailable"):
+            async with store:
+                pass
+        failed_context.__aexit__.assert_not_awaited()
+        assert store._client is None
+        assert store._client_context is None
+
+        async with store:
+            pass
+        ready_context.__aexit__.assert_awaited_once()
 
 
 @pytest.mark.parametrize(
