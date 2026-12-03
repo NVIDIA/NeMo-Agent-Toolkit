@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import asyncio
 from unittest.mock import AsyncMock
 from unittest.mock import patch
 
@@ -139,6 +140,37 @@ async def test_failed_bucket_creation_closes_client_and_allows_retry():
                 assert reopened_store is store
             retry_context.__aexit__.assert_awaited_once()
             stubber.assert_no_pending_responses()
+
+
+@pytest.mark.parametrize("cleanup_error", [RuntimeError, asyncio.CancelledError])
+async def test_failed_startup_cleanup_blocks_retry(cleanup_error: type[BaseException]) -> None:
+    """Keep the first client until its cleanup succeeds."""
+    store = S3ObjectStore(bucket_name="test-bucket",
+                          endpoint_url=None,
+                          access_key="testing",
+                          secret_key="testing",
+                          region="us-east-1")
+    failed_context = AsyncMock()
+    failed_context.__aenter__.return_value.head_bucket.side_effect = RuntimeError("Bucket setup failed")
+    failed_context.__aexit__.side_effect = [cleanup_error("SDK client cleanup failed"), None]
+    retry_context = AsyncMock()
+
+    with patch.object(store.session, "create_client", side_effect=[failed_context, retry_context]) as create_client:
+        with pytest.raises(cleanup_error, match="SDK client cleanup failed"):
+            async with store:
+                pytest.fail("Bucket setup should fail")
+
+        with pytest.raises(RuntimeError, match="Connection already established"):
+            async with store:
+                pytest.fail("The previous client still needs cleanup")
+        create_client.assert_called_once()
+
+        await store.__aexit__(None, None, None)
+        assert failed_context.__aexit__.await_count == 2
+
+        async with store as reopened_store:
+            assert reopened_store is store
+        retry_context.__aexit__.assert_awaited_once()
 
 
 async def test_failed_sdk_client_entry_allows_retry():

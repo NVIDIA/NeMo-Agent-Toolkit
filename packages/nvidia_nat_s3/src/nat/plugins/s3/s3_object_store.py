@@ -14,7 +14,6 @@
 # limitations under the License.
 
 import logging
-from contextlib import AsyncExitStack
 
 from aiobotocore.session import get_session
 from botocore.client import BaseClient
@@ -69,27 +68,29 @@ class S3ObjectStore(ObjectStore):
 
         self._client_context = client_context
         try:
-            async with AsyncExitStack() as setup:
-                client = await client_context.__aenter__()
-                setup.push_async_callback(client_context.__aexit__, None, None, None)
-                if client is None:
-                    raise RuntimeError("Connection unable to be established")
-
-                # Ensure the bucket exists
-                try:
-                    await client.head_bucket(Bucket=self.bucket_name)
-                except ClientError as e:
-                    if e.response['Error']['Code'] == '404':
-                        create_args: dict = {"Bucket": self.bucket_name}
-                        region = client.meta.region_name
-                        if region not in ("us-east-1", "aws-global"):
-                            create_args["CreateBucketConfiguration"] = {"LocationConstraint": region}
-                        await client.create_bucket(**create_args)
-                        logger.info("Created bucket %s", self.bucket_name)
-
-                # Successful initialization transfers cleanup to the store's __aexit__.
-                setup.pop_all()
+            client = await client_context.__aenter__()
         except BaseException:
+            self._client_context = None
+            raise
+
+        try:
+            if client is None:
+                raise RuntimeError("Connection unable to be established")
+
+            # Ensure the bucket exists
+            try:
+                await client.head_bucket(Bucket=self.bucket_name)
+            except ClientError as e:
+                if e.response['Error']['Code'] == '404':
+                    create_args: dict = {"Bucket": self.bucket_name}
+                    region = client.meta.region_name
+                    if region not in ("us-east-1", "aws-global"):
+                        create_args["CreateBucketConfiguration"] = {"LocationConstraint": region}
+                    await client.create_bucket(**create_args)
+                    logger.info("Created bucket %s", self.bucket_name)
+        except BaseException:
+            # Keep the context and block re-entry if closing fails.
+            await client_context.__aexit__(None, None, None)
             self._client_context = None
             raise
 
