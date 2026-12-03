@@ -195,6 +195,46 @@ async def test_failed_sdk_client_entry_allows_retry():
         retry_context.__aexit__.assert_awaited_once()
 
 
+@pytest.mark.parametrize("during_startup", [True, False], ids=["startup", "cleanup"])
+async def test_exit_rejects_overlapping_connection_transition(during_startup: bool) -> None:
+    """Prevent one lifecycle operation from clearing another's client."""
+    store = S3ObjectStore(bucket_name="test-bucket",
+                          endpoint_url=None,
+                          access_key="testing",
+                          secret_key="testing",
+                          region="us-east-1")
+    client_context = AsyncMock()
+    started = asyncio.Event()
+    resume = asyncio.Event()
+
+    async def pause_transition(*args, **kwargs):
+        if not started.is_set():
+            started.set()
+            await resume.wait()
+
+    with patch.object(store.session, "create_client", return_value=client_context):
+        if during_startup:
+            client_context.__aenter__.return_value.head_bucket.side_effect = pause_transition
+            transition = asyncio.create_task(store.__aenter__())
+        else:
+            await store.__aenter__()
+            client_context.__aexit__.side_effect = pause_transition
+            transition = asyncio.create_task(store.__aexit__(None, None, None))
+
+        try:
+            await asyncio.wait_for(started.wait(), timeout=2)
+            with pytest.raises(RuntimeError, match="Connection setup or cleanup in progress"):
+                await store.__aexit__(None, None, None)
+        finally:
+            resume.set()
+            await transition
+
+        if during_startup:
+            await store.__aexit__(None, None, None)
+
+    client_context.__aexit__.assert_awaited_once()
+
+
 async def test_delete_object_in_versioned_bucket_succeeds():
     """A delete marker in the response means a versioned bucket deleted the existing object."""
     store = S3ObjectStore(bucket_name="test-bucket",
