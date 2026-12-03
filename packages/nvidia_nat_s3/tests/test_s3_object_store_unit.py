@@ -18,6 +18,7 @@ from unittest.mock import patch
 
 import pytest
 from aiobotocore.stub import AioStubber
+from botocore.exceptions import ClientError
 
 from nat.data_models.object_store import NoSuchKeyError
 from nat.plugins.s3.s3_object_store import S3ObjectStore
@@ -98,6 +99,68 @@ async def test_existing_bucket_is_not_created():
             stubber.assert_no_pending_responses()
 
         client_context.__aexit__.assert_awaited_once()
+
+
+async def test_failed_bucket_creation_closes_client_and_allows_retry():
+    """Release the client after a bucket setup error so the store can be reused."""
+    store = S3ObjectStore(bucket_name="test-bucket",
+                          endpoint_url=None,
+                          access_key="testing",
+                          secret_key="testing",
+                          region="us-east-1")
+    bucket_params = {"Bucket": "test-bucket"}
+
+    async with store.session.create_client("s3", **store._client_args) as client:
+        stubber = AioStubber(client)
+        stubber.add_client_error("head_bucket",
+                                 service_error_code="404",
+                                 http_status_code=404,
+                                 expected_params=bucket_params)
+        stubber.add_client_error("create_bucket",
+                                 service_error_code="AccessDenied",
+                                 http_status_code=403,
+                                 expected_params=bucket_params)
+        stubber.add_response("head_bucket", {}, bucket_params)
+        failed_context = AsyncMock()
+        retry_context = AsyncMock()
+        failed_context.__aenter__.return_value = client
+        retry_context.__aenter__.return_value = client
+
+        with stubber, patch.object(store.session, "create_client", side_effect=[failed_context, retry_context]):
+            with pytest.raises(ClientError, match="AccessDenied"):
+                async with store:
+                    pytest.fail("Bucket setup should fail")
+
+            failed_context.__aexit__.assert_awaited_once()
+            with pytest.raises(RuntimeError, match="Connection not established"):
+                await store.get_object("test-key")
+
+            async with store as reopened_store:
+                assert reopened_store is store
+            retry_context.__aexit__.assert_awaited_once()
+            stubber.assert_no_pending_responses()
+
+
+async def test_failed_sdk_client_entry_allows_retry():
+    """Reset the store when the SDK context could not be entered."""
+    store = S3ObjectStore(bucket_name="test-bucket",
+                          endpoint_url=None,
+                          access_key="testing",
+                          secret_key="testing",
+                          region="us-east-1")
+    failed_context = AsyncMock()
+    failed_context.__aenter__.side_effect = RuntimeError("SDK client initialization failed")
+    retry_context = AsyncMock()
+
+    with patch.object(store.session, "create_client", side_effect=[failed_context, retry_context]):
+        with pytest.raises(RuntimeError, match="SDK client initialization failed"):
+            async with store:
+                pytest.fail("SDK client entry should fail")
+
+        failed_context.__aexit__.assert_not_awaited()
+        async with store as reopened_store:
+            assert reopened_store is store
+        retry_context.__aexit__.assert_awaited_once()
 
 
 async def test_delete_object_in_versioned_bucket_succeeds():
