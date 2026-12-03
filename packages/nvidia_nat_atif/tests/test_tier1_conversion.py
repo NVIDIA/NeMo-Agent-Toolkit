@@ -162,7 +162,13 @@ def test_tier1_produces_nonempty_trajectory() -> None:
 
 def test_conversion_formats_integer_timestamps() -> None:
     """Convert mixed timestamp formats in chronological order."""
-    timestamps: list[int | str] = [1_767_225_600_123_456, "2026-01-01T00:00:01Z", 0, 253_402_300_799_999_999]
+    timestamps: list[int | str] = [
+        1_767_225_600_123_456,
+        "2026-01-01T00:00:01Z",
+        0,
+        253_402_300_799_999_999,
+        "9999-12-31T23:59:59.999998+00:00",
+    ]
     events = [
         MarkEvent(
             uuid=f"mark-{index}",
@@ -180,6 +186,7 @@ def test_conversion_formats_integer_timestamps() -> None:
         "1970-01-01T00:00:00+00:00",
         "2026-01-01T00:00:00.123456+00:00",
         "2026-01-01T00:00:01Z",
+        "9999-12-31T23:59:59.999998+00:00",
         "9999-12-31T23:59:59.999999+00:00",
     ]
 

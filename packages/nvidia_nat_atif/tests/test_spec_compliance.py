@@ -165,6 +165,12 @@ def test_envelope_ts_micros_computed_from_rfc3339_string() -> None:
     assert e.ts_micros == 1767225600 * 1_000_000
 
 
+def test_envelope_ts_micros_preserves_pre_epoch_microseconds_with_offset() -> None:
+    """§5.1: an offset-aware timestamp can precede the UTC epoch."""
+    e = ScopeEvent(**_scope_kwargs(timestamp="1970-01-01T00:59:59.999751+01:00"))
+    assert e.ts_micros == -249
+
+
 def test_envelope_ts_micros_passes_through_integer_timestamp() -> None:
     """§5.1: ts_micros passes through when the wire form is already int µs."""
     e = ScopeEvent(**_scope_kwargs(timestamp=1767225600123456))
