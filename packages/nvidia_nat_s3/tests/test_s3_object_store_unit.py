@@ -151,12 +151,15 @@ async def test_failed_startup_cleanup_blocks_retry(cleanup_error: type[BaseExcep
                           secret_key="testing",
                           region="us-east-1")
     failed_context = AsyncMock()
-    failed_context.__aenter__.return_value.head_bucket.side_effect = RuntimeError("Bucket setup failed")
-    failed_context.__aexit__.side_effect = [cleanup_error("SDK client cleanup failed"), None]
+    setup_failure = RuntimeError("Bucket setup failed")
+    cleanup_failure = cleanup_error("SDK client cleanup failed")
+    failed_context.__aenter__.return_value.head_bucket.side_effect = setup_failure
+    failed_context.__aexit__.side_effect = [cleanup_failure, None]
     retry_context = AsyncMock()
+    expected_error = cleanup_failure if isinstance(cleanup_failure, asyncio.CancelledError) else setup_failure
 
     with patch.object(store.session, "create_client", side_effect=[failed_context, retry_context]) as create_client:
-        with pytest.raises(cleanup_error, match="SDK client cleanup failed"):
+        with pytest.raises(type(expected_error), match=str(expected_error)):
             async with store:
                 pytest.fail("Bucket setup should fail")
 
@@ -171,6 +174,46 @@ async def test_failed_startup_cleanup_blocks_retry(cleanup_error: type[BaseExcep
         async with store as reopened_store:
             assert reopened_store is store
         retry_context.__aexit__.assert_awaited_once()
+
+
+async def test_startup_cancellation_survives_client_cleanup_error() -> None:
+    """Keep startup cancelled and retain the client when its close fails."""
+    store = S3ObjectStore(bucket_name="test-bucket",
+                          endpoint_url=None,
+                          access_key="testing",
+                          secret_key="testing",
+                          region="us-east-1")
+    setup_started = asyncio.Event()
+    cleanup_error = RuntimeError("SDK client cleanup failed")
+    client_context = AsyncMock()
+    client_context.__aexit__.side_effect = [cleanup_error, None]
+
+    async def pause_bucket_setup(**kwargs):
+        setup_started.set()
+        await asyncio.Future()
+
+    client_context.__aenter__.return_value.head_bucket.side_effect = pause_bucket_setup
+
+    with patch.object(store.session, "create_client", return_value=client_context) as create_client:
+        startup = asyncio.create_task(store.__aenter__())
+        try:
+            await asyncio.wait_for(setup_started.wait(), timeout=2)
+            startup.cancel("Bucket setup cancelled")
+            with pytest.raises(asyncio.CancelledError, match="Bucket setup cancelled") as cancelled:
+                await startup
+        finally:
+            if not startup.done():
+                startup.cancel()
+                await asyncio.gather(startup, return_exceptions=True)
+
+        assert startup.cancelled()
+        assert cancelled.value.__cause__ is cleanup_error
+        with pytest.raises(RuntimeError, match="Connection already established"):
+            await store.__aenter__()
+        create_client.assert_called_once()
+
+        await store.__aexit__(None, None, None)
+        assert client_context.__aexit__.await_count == 2
 
 
 async def test_failed_sdk_client_entry_allows_retry():

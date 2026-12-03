@@ -91,9 +91,12 @@ class S3ObjectStore(ObjectStore):
                             create_args["CreateBucketConfiguration"] = {"LocationConstraint": region}
                         await client.create_bucket(**create_args)
                         logger.info("Created bucket %s", self.bucket_name)
-            except BaseException:
+            except BaseException as setup_error:
                 # Keep the context and block re-entry if closing fails.
-                await client_context.__aexit__(None, None, None)
+                try:
+                    await client_context.__aexit__(None, None, None)
+                except Exception as cleanup_error:
+                    raise setup_error from cleanup_error
                 self._client_context = None
                 raise
 
