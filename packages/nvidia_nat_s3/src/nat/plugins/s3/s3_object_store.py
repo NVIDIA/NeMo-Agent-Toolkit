@@ -14,6 +14,7 @@
 # limitations under the License.
 
 import logging
+import sys
 
 from aiobotocore.session import get_session
 from botocore.client import BaseClient
@@ -62,24 +63,36 @@ class S3ObjectStore(ObjectStore):
         if self._client_context is not None:
             raise RuntimeError("Connection already established")
 
-        self._client_context = self.session.create_client("s3", **self._client_args)
-        if self._client_context is None:
+        client_context = self.session.create_client("s3", **self._client_args)
+        if client_context is None:
             raise RuntimeError("Connection unable to be established")
-        self._client = await self._client_context.__aenter__()
-        if self._client is None:
-            raise RuntimeError("Connection unable to be established")
-
-        # Ensure the bucket exists
+        self._client_context = client_context
+        entered = False
         try:
-            await self._client.head_bucket(Bucket=self.bucket_name)
-        except ClientError as e:
-            if e.response['Error']['Code'] == '404':
-                create_args: dict = {"Bucket": self.bucket_name}
-                region = self._client.meta.region_name
-                if region not in ("us-east-1", "aws-global"):
-                    create_args["CreateBucketConfiguration"] = {"LocationConstraint": region}
-                await self._client.create_bucket(**create_args)
-                logger.info("Created bucket %s", self.bucket_name)
+            self._client = await client_context.__aenter__()
+            entered = True
+            if self._client is None:
+                raise RuntimeError("Connection unable to be established")
+
+            # Ensure the bucket exists before exposing the store to callers.
+            try:
+                await self._client.head_bucket(Bucket=self.bucket_name)
+            except ClientError as e:
+                if e.response['Error']['Code'] == '404':
+                    create_args: dict = {"Bucket": self.bucket_name}
+                    region = self._client.meta.region_name
+                    if region not in ("us-east-1", "aws-global"):
+                        create_args["CreateBucketConfiguration"] = {"LocationConstraint": region}
+                    await self._client.create_bucket(**create_args)
+                    logger.info("Created bucket %s", self.bucket_name)
+        except BaseException:
+            try:
+                if entered:
+                    await client_context.__aexit__(*sys.exc_info())
+            finally:
+                self._client = None
+                self._client_context = None
+            raise
 
         return self
 
@@ -88,9 +101,11 @@ class S3ObjectStore(ObjectStore):
         if self._client_context is None:
             raise RuntimeError("Connection not established")
 
-        await self._client_context.__aexit__(None, None, None)
-        self._client = None
-        self._client_context = None
+        try:
+            await self._client_context.__aexit__(exc_type, exc_value, traceback)
+        finally:
+            self._client = None
+            self._client_context = None
 
     async def put_object(self, key: str, item: ObjectStoreItem) -> None:
 
