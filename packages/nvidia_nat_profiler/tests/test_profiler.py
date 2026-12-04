@@ -15,20 +15,25 @@
 
 import json
 import os
+from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
 from nat.builder.framework_enum import LLMFrameworkEnum
 from nat.data_models.evaluate_config import EvalConfig
+from nat.data_models.evaluate_runtime import WorkflowRuntimeMetrics
 from nat.data_models.intermediate_step import IntermediateStep
 from nat.data_models.intermediate_step import IntermediateStepPayload
 from nat.data_models.intermediate_step import IntermediateStepType as WorkflowEventEnum
 from nat.data_models.intermediate_step import StreamEventData
 from nat.data_models.invocation_node import InvocationNode
+from nat.data_models.profiler import DynamoMetricsConfig
 from nat.data_models.profiler import PrefixSpanConfig
 from nat.data_models.profiler import ProfilerConfig
 from nat.data_models.profiler import PromptCachingConfig
 from nat.plugins.profiler.data_frame_row import DataFrameRow
+from nat.plugins.profiler.inference_optimization import dynamo_metrics
 from nat.plugins.profiler.intermediate_property_adapter import IntermediatePropertyAdaptor
 from nat.plugins.profiler.profile_runner import ProfilerRunner
 
@@ -156,6 +161,42 @@ def test_validate_assignment():
     row.llm_text_input = 9876
     assert isinstance(row.llm_text_input, str)
     assert row.llm_text_input == "9876"
+
+
+@pytest.mark.parametrize("all_steps", [[], [[], []]], ids=["no-traces", "empty-traces"])
+async def test_workflow_runtime_metrics_without_events(tmp_path: Path, all_steps: list[list[IntermediateStep]]) -> None:
+    """Return zero runtime percentiles when profiling records no events."""
+    profiler = ProfilerRunner(ProfilerConfig(base_metrics=True), tmp_path, write_output=False)
+
+    results = await profiler.run(all_steps)
+
+    assert results.workflow_runtime_metrics == WorkflowRuntimeMetrics(p90=0.0, p95=0.0, p99=0.0)
+
+
+async def test_dynamo_metrics_skip_empty_run_after_recorded_events(tmp_path: Path,
+                                                                   monkeypatch: pytest.MonkeyPatch) -> None:
+    """Collect Dynamo metrics only for a run with its own recorded time window."""
+    config = ProfilerConfig(base_metrics=True, dynamo_metrics=DynamoMetricsConfig(enable=True))
+    runner = ProfilerRunner(config, tmp_path)
+    collect = AsyncMock(return_value=dynamo_metrics.DynamoMetricsResult())
+    monkeypatch.setattr(dynamo_metrics, "collect_dynamo_metrics", collect)
+    events = [
+        IntermediateStep(parent_id="root",
+                         function_ancestry=InvocationNode(function_name="llm", function_id="llm"),
+                         payload=IntermediateStepPayload(event_type=event_type, event_timestamp=timestamp))
+        for event_type, timestamp in [(WorkflowEventEnum.LLM_START, 100.0), (WorkflowEventEnum.LLM_END, 105.0)]
+    ]
+
+    await runner.run([events])
+    await runner.run([[]])
+
+    collect.assert_awaited_once()
+    run_config = collect.await_args.args[0]
+    assert (run_config.workflow_start_timestamp, run_config.workflow_end_timestamp) == (100.0, 105.0)
+    assert config.dynamo_metrics.workflow_start_timestamp is None
+    assert config.dynamo_metrics.workflow_end_timestamp is None
+    report = json.loads((tmp_path / "inference_optimization.json").read_text(encoding="utf-8"))
+    assert report["dynamo_metrics"] is None
 
 
 @pytest.mark.asyncio

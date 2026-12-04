@@ -240,18 +240,20 @@ class ProfilerRunner:
                 if workflow_start is not None and workflow_end is not None:
                     # Set both start and end timestamps so Prometheus range queries
                     # are isolated to THIS eval run (not picking up data from other runs)
-                    self.profile_config.dynamo_metrics.workflow_start_timestamp = workflow_start
-                    self.profile_config.dynamo_metrics.workflow_end_timestamp = workflow_end
+                    dynamo_config = self.profile_config.dynamo_metrics.model_copy(update={
+                        "workflow_start_timestamp": workflow_start,
+                        "workflow_end_timestamp": workflow_end,
+                    })
                     workflow_duration = workflow_end - workflow_start
                     logger.info("Workflow time window: %.1f seconds (%.2f to %.2f) - metrics isolated to this eval run",
                                 workflow_duration,
                                 workflow_start,
                                 workflow_end)
 
-                dynamo_metrics_results = await collect_dynamo_metrics(self.profile_config.dynamo_metrics)
-                if dynamo_metrics_results.errors:
-                    logger.warning("Dynamo metrics collection had errors: %s", dynamo_metrics_results.errors)
-                logger.info("Collected Dynamo metrics successfully")
+                    dynamo_metrics_results = await collect_dynamo_metrics(dynamo_config)
+                    if dynamo_metrics_results.errors:
+                        logger.warning("Dynamo metrics collection had errors: %s", dynamo_metrics_results.errors)
+                    logger.info("Collected Dynamo metrics successfully")
             except Exception as e:
                 logger.warning("Failed to collect Dynamo metrics: %s", e)
 
