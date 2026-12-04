@@ -96,8 +96,9 @@ class S3ObjectStore(ObjectStore):
                 try:
                     await client_context.__aexit__(None, None, None)
                 except Exception as cleanup_error:
-                    raise setup_error from cleanup_error
-                self._client_context = None
+                    setup_error.__cause__ = cleanup_error
+                else:
+                    self._client_context = None
                 raise
 
             self._client = client
