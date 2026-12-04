@@ -43,6 +43,7 @@ import json
 
 from nat.atif.content import ContentPart
 from nat.atif.content import ImageSource
+from nat.atof import MarkEvent
 from nat.atof import ScopeEvent
 from nat.atof.scripts.atof_to_atif_converter import convert
 
@@ -157,6 +158,37 @@ def test_tier1_produces_nonempty_trajectory() -> None:
 
     # Step IDs must be sequential from 1 (spec §7 in converter doc).
     assert [step.step_id for step in trajectory.steps] == [1, 2, 3, 4, 5]
+
+
+def test_conversion_formats_integer_timestamps() -> None:
+    """Convert mixed timestamp formats in chronological order."""
+    timestamps: list[int | str] = [
+        1_767_225_600_123_456,
+        "2026-01-01T00:00:01Z",
+        0,
+        253_402_300_799_999_999,
+        "9999-12-31T23:59:59.999998+00:00",
+    ]
+    events = [
+        MarkEvent(
+            uuid=f"mark-{index}",
+            name="message",
+            timestamp=timestamp,
+            data={
+                "role": "user", "content": f"Message {index}"
+            },
+        ) for index, timestamp in enumerate(timestamps)
+    ]
+
+    trajectory = convert(events)
+
+    assert [step.timestamp for step in trajectory.steps] == [
+        "1970-01-01T00:00:00+00:00",
+        "2026-01-01T00:00:00.123456+00:00",
+        "2026-01-01T00:00:01Z",
+        "9999-12-31T23:59:59.999998+00:00",
+        "9999-12-31T23:59:59.999999+00:00",
+    ]
 
 
 def test_tier1_agent_name_falls_back_to_root_scope() -> None:
@@ -1274,6 +1306,7 @@ def test_tier1_conversion_all_invalid_content_list_raises() -> None:
 
 if __name__ == "__main__":
     test_tier1_produces_nonempty_trajectory()
+    test_conversion_formats_integer_timestamps()
     test_tier1_agent_name_falls_back_to_root_scope()
     test_tier1_preserves_opaque_payloads()
     test_tier1_preserves_ancestry_and_invocation_timing()

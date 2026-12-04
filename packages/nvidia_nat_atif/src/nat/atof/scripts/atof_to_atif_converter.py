@@ -43,6 +43,9 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import UTC
+from datetime import datetime
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -823,6 +826,10 @@ def _materialize_steps(step_dicts: list[dict]) -> list[Step]:
             tool_calls = [ToolCall(**tc) for tc in sd["tool_calls"]]
 
         step_kwargs = {k: v for k, v in sd.items() if k != "tool_calls"}
+        timestamp = sd.get("timestamp")
+        if isinstance(timestamp, int):
+            timestamp_utc = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=timestamp)
+            step_kwargs["timestamp"] = timestamp_utc.isoformat()
         if tool_calls is not None:
             step_kwargs["tool_calls"] = tool_calls
         steps.append(Step(**step_kwargs))
