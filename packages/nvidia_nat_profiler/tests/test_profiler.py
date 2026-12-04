@@ -15,11 +15,13 @@
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 
 from nat.builder.framework_enum import LLMFrameworkEnum
 from nat.data_models.evaluate_config import EvalConfig
+from nat.data_models.evaluate_runtime import WorkflowRuntimeMetrics
 from nat.data_models.intermediate_step import IntermediateStep
 from nat.data_models.intermediate_step import IntermediateStepPayload
 from nat.data_models.intermediate_step import IntermediateStepType as WorkflowEventEnum
@@ -156,6 +158,17 @@ def test_validate_assignment():
     row.llm_text_input = 9876
     assert isinstance(row.llm_text_input, str)
     assert row.llm_text_input == "9876"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("all_steps", [[], [[], []]], ids=["no-traces", "empty-traces"])
+async def test_workflow_runtime_metrics_without_events(tmp_path: Path, all_steps: list[list[IntermediateStep]]) -> None:
+    """Return zero runtime percentiles when profiling records no events."""
+    profiler = ProfilerRunner(ProfilerConfig(base_metrics=True), tmp_path, write_output=False)
+
+    results = await profiler.run(all_steps)
+
+    assert results.workflow_runtime_metrics == WorkflowRuntimeMetrics(p90=0.0, p95=0.0, p99=0.0)
 
 
 @pytest.mark.asyncio
