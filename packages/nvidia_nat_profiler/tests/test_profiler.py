@@ -163,7 +163,6 @@ def test_validate_assignment():
     assert row.llm_text_input == "9876"
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("all_steps", [[], [[], []]], ids=["no-traces", "empty-traces"])
 async def test_workflow_runtime_metrics_without_events(tmp_path: Path, all_steps: list[list[IntermediateStep]]) -> None:
     """Return zero runtime percentiles when profiling records no events."""
@@ -174,7 +173,6 @@ async def test_workflow_runtime_metrics_without_events(tmp_path: Path, all_steps
     assert results.workflow_runtime_metrics == WorkflowRuntimeMetrics(p90=0.0, p95=0.0, p99=0.0)
 
 
-@pytest.mark.asyncio
 async def test_dynamo_metrics_skip_empty_run_after_recorded_events(tmp_path: Path,
                                                                    monkeypatch: pytest.MonkeyPatch) -> None:
     """Collect Dynamo metrics only for a run with its own recorded time window."""
