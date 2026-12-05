@@ -23,6 +23,7 @@ from nat.data_models.span import Span
 from nat.data_models.span import SpanAttributes as NatSpanAttributes
 from nat.data_models.span import SpanStatusCode
 from nat.plugins.opentelemetry.otel_span import OtelSpan
+from opentelemetry.sdk.trace import Event
 from opentelemetry.trace import SpanContext
 from opentelemetry.trace import SpanKind
 from opentelemetry.trace import Status
@@ -206,10 +207,10 @@ def convert_span_to_otel(nat_span: Span) -> OtelSpan:
             else:
                 event_timestamp_ns = int(time.time() * 1e9)
 
-            # Add event directly to internal list (bypass add_event method)
-            otel_span._events.append({
-                "name": nat_event.name, "attributes": nat_event.attributes, "timestamp": event_timestamp_ns
-            })
+            # Add event directly to internal list (bypass add_event method). Exporters read events as
+            # OpenTelemetry `Event` objects (`event.name`, `event.attributes`, ...), so store them that way.
+            otel_span._events.append(
+                Event(name=nat_event.name, attributes=nat_event.attributes, timestamp=event_timestamp_ns))
 
     return otel_span
 
