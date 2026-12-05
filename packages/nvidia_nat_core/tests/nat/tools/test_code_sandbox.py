@@ -60,11 +60,16 @@ def test_error_reported_by_wrapper_is_not_marked_completed(sandbox: PistonSandbo
     assert result == {"process_status": "error", "stdout": "", "stderr": traceback_text}
 
 
-def test_wrapper_result_is_read_from_the_last_line(sandbox: PistonSandbox):
+def test_output_outside_the_wrapper_is_kept(sandbox: PistonSandbox):
+    """Descriptor-level writes reach Piston's raw stdout before the wrapper line and its raw stderr."""
     stdout = "written straight to fd 1\n" + _wrapper_line("completed", "captured\n", "")
-    result = sandbox._parse_request_output(_piston_response(stdout))
+    result = sandbox._parse_request_output(_piston_response(stdout, "written straight to fd 2\n"))
 
-    assert result == {"process_status": "completed", "stdout": "captured\n", "stderr": ""}
+    assert result == {
+        "process_status": "completed",
+        "stdout": "written straight to fd 1\ncaptured\n",
+        "stderr": "written straight to fd 2\n",
+    }
 
 
 @pytest.mark.parametrize("stdout", ["", "plain text\n", "[1, 2]\n", '{"unrelated": true}\n'])
@@ -85,6 +90,14 @@ def test_nonzero_exit_code_is_an_error(sandbox: PistonSandbox):
     [
         ("print('hello')", "completed", "hello\n\n", None),
         ("print('before')\n1 / 0", "error", "before\n\n", "ZeroDivisionError"),
+        ("import os\nos.write(1, b'fd out\\n')\nos.write(2, b'fd err\\n')\nprint('hello')",
+         "completed",
+         "fd out\nhello\n\n",
+         "fd err"),
+        ("import subprocess, sys\nsubprocess.run([sys.executable, '-c', 'print(42)'], check=True)",
+         "completed",
+         "42\n",
+         None),
     ],
 )
 async def test_execute_code_returns_the_generated_code_result(sandbox: PistonSandbox,
