@@ -24,6 +24,9 @@ from pydantic import HttpUrl
 
 from nat.utils.type_utils import override
 
+# Prefix of the line that holds the ``execute_code`` wrapper result in the sandbox stdout.
+WRAPPER_RESULT_MARKER = "__nat_sandbox_result__:"
+
 
 class Sandbox(abc.ABC):
     """Code execution sandbox.
@@ -124,7 +127,7 @@ class Sandbox(abc.ABC):
             if stderr:
                 stderr += "\\n"
             output = {{"process_status": status, "stdout": stdout, "stderr": stderr}}
-            print(json.dumps(output))
+            print("\\n" + {WRAPPER_RESULT_MARKER!r} + json.dumps(output))
         """).strip()
         request = self._prepare_request(code_to_execute, timeout_seconds)
         try:
@@ -150,10 +153,10 @@ class PistonSandbox(Sandbox):
         if run_json["code"] != 0:
             return {'process_status': "error", 'stdout': run_json['stdout'], 'stderr': run_json['stderr']}
 
-        # The script built by ``execute_code`` captures the generated code's output and prints a single JSON line
+        # The script built by ``execute_code`` captures the generated code's output and prints a single JSON record
         # with the real status, stdout and stderr, so a clean Piston exit only means the wrapper itself finished.
         # Output written straight to the descriptors (``os.write``, subprocesses, native code) bypasses that capture
-        # and reaches Piston's raw stdout before the wrapper line and its raw stderr, so it is kept alongside.
+        # and reaches Piston's raw stdout before the wrapper record and its raw stderr, so it is kept alongside.
         parsed = self._parse_wrapper_output(run_json['stdout'])
         if parsed is not None:
             raw_stdout, wrapper_result = parsed
@@ -166,19 +169,26 @@ class PistonSandbox(Sandbox):
 
     @staticmethod
     def _parse_wrapper_output(stdout: str) -> tuple[str, dict[str, str]] | None:
-        """Split stdout into the output before the ``execute_code`` wrapper line and the result that line holds.
+        """Split stdout into the output before the ``execute_code`` wrapper record and the result that record holds.
 
-        Returns None when the last line of stdout is not a wrapper result.
+        The wrapper writes a newline and ``WRAPPER_RESULT_MARKER`` before its JSON, so the record is found even when
+        descriptor-level output before it does not end with a newline. Returns None when there is no valid record.
         """
-        body = stdout.rstrip()
-        split = body.rfind("\n") + 1
+        start = stdout.rfind(WRAPPER_RESULT_MARKER)
+        if start == -1:
+            return None
         try:
-            result = json.loads(body[split:])
-        except json.JSONDecodeError:
+            result = json.loads(stdout[start + len(WRAPPER_RESULT_MARKER):])
+        except (ValueError, RecursionError):
             return None
-        if not isinstance(result, dict) or not {"process_status", "stdout", "stderr"} <= result.keys():
+        if not isinstance(result, dict):
             return None
-        return body[:split], {key: result[key] for key in ("process_status", "stdout", "stderr")}
+        fields = {key: result.get(key) for key in ("process_status", "stdout", "stderr")}
+        if not all(isinstance(value, str) for value in fields.values()):
+            return None
+        prefix = stdout[:start]
+        # Drop the separator newline the wrapper writes before the marker.
+        return prefix[:-1] if prefix.endswith("\n") else prefix, fields
 
     @override
     def _prepare_request(self, generated_code: str, timeout_seconds: float, **kwargs) -> dict[str, Any]:

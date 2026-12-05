@@ -22,6 +22,7 @@ from unittest import mock
 
 import pytest
 
+from nat.tool.code_execution.code_sandbox import WRAPPER_RESULT_MARKER
 from nat.tool.code_execution.code_sandbox import PistonSandbox
 
 
@@ -39,7 +40,9 @@ def _piston_response(stdout: str, stderr: str = "", code: int | None = 0) -> moc
 
 
 def _wrapper_line(process_status: str, stdout: str, stderr: str) -> str:
-    return json.dumps({"process_status": process_status, "stdout": stdout, "stderr": stderr}) + "\n"
+    """Build the record the ``execute_code`` wrapper prints: a newline, the marker and the JSON result."""
+    result = json.dumps({"process_status": process_status, "stdout": stdout, "stderr": stderr})
+    return "\n" + WRAPPER_RESULT_MARKER + result + "\n"
 
 
 @pytest.fixture(name="sandbox")
@@ -72,6 +75,45 @@ def test_output_outside_the_wrapper_is_kept(sandbox: PistonSandbox):
     }
 
 
+@pytest.mark.parametrize("prefix", ["partial", "progress\r", "line\r\n"])
+def test_wrapper_record_after_output_without_newline_is_found(sandbox: PistonSandbox, prefix: str):
+    stdout = prefix + _wrapper_line("error", "", "ZeroDivisionError: division by zero\n")
+    result = sandbox._parse_request_output(_piston_response(stdout))
+
+    assert result == {"process_status": "error", "stdout": prefix, "stderr": "ZeroDivisionError: division by zero\n"}
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {
+            "process_status": "completed", "stdout": None, "stderr": ""
+        },
+        {
+            "process_status": "completed", "stdout": "", "stderr": 1
+        },
+        {
+            "process_status": ["completed"], "stdout": "", "stderr": ""
+        },
+        {
+            "process_status": "completed", "stdout": ""
+        },
+    ],
+)
+def test_wrapper_record_with_invalid_fields_falls_back_to_raw_output(sandbox: PistonSandbox, record: dict[str, Any]):
+    stdout = "\n" + WRAPPER_RESULT_MARKER + json.dumps(record) + "\n"
+    result = sandbox._parse_request_output(_piston_response(stdout))
+
+    assert result == {"process_status": "completed", "stdout": stdout, "stderr": ""}
+
+
+def test_wrapper_record_that_cannot_be_decoded_falls_back_to_raw_output(sandbox: PistonSandbox):
+    stdout = "\n" + WRAPPER_RESULT_MARKER + "[" * 100_000 + "\n"
+    result = sandbox._parse_request_output(_piston_response(stdout))
+
+    assert result == {"process_status": "completed", "stdout": stdout, "stderr": ""}
+
+
 @pytest.mark.parametrize("stdout", ["", "plain text\n", "[1, 2]\n", '{"unrelated": true}\n'])
 def test_output_without_wrapper_result_is_returned_as_is(sandbox: PistonSandbox, stdout: str):
     result = sandbox._parse_request_output(_piston_response(stdout, "warning\n"))
@@ -98,6 +140,9 @@ def test_nonzero_exit_code_is_an_error(sandbox: PistonSandbox):
          "completed",
          "42\n",
          None),
+        ("import os\nos.write(1, b'hello')", "completed", "hello", None),
+        ("import os\nos.write(1, b'hello')\n1 / 0", "error", "hello", "ZeroDivisionError"),
+        ("import os\nos.write(1, b'progress\\r')\n1 / 0", "error", "progress\r", "ZeroDivisionError"),
     ],
 )
 async def test_execute_code_returns_the_generated_code_result(sandbox: PistonSandbox,
@@ -108,12 +153,13 @@ async def test_execute_code_returns_the_generated_code_result(sandbox: PistonSan
     """Run the script that ``execute_code`` builds the way Piston would and check what the tool returns."""
 
     def _run_like_piston(request: dict[str, Any], timeout_seconds: float) -> dict[str, str]:
+        # Read bytes so carriage returns reach the parser untranslated, as they do from Piston.
         proc = subprocess.run([sys.executable, "-c", request["files"][0]["content"]],
                               capture_output=True,
-                              text=True,
                               timeout=timeout_seconds,
                               check=False)
-        return sandbox._parse_request_output(_piston_response(proc.stdout, proc.stderr, proc.returncode))
+        return sandbox._parse_request_output(
+            _piston_response(proc.stdout.decode(), proc.stderr.decode(), proc.returncode))
 
     with mock.patch.object(sandbox, "_send_request", side_effect=_run_like_piston):
         result = await sandbox.execute_code(code, timeout_seconds=30)
