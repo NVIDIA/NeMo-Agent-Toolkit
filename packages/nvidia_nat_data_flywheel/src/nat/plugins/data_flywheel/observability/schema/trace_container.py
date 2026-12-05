@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import os
 from typing import Any
 
 from pydantic import BaseModel
@@ -32,6 +33,8 @@ class TraceContainer(BaseModel):
     """
     source: Any = Field(..., description="The matched source of the trace")
     span: Span = Field(..., description="The span of the trace")
+    span_prefix: str = Field(default_factory=lambda: os.getenv("NAT_SPAN_PREFIX", "nat").strip() or "nat",
+                             description="The prefix of the NAT span attributes, such as `{span_prefix}.metadata`")
 
     @field_validator('source', mode='before')
     @classmethod

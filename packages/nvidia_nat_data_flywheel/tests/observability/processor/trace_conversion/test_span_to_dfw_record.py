@@ -326,7 +326,7 @@ class TestSpanToDfwRecord:
 
         # Verify results
         assert result == expected_record
-        mock_get_trace_container.assert_called_once_with(self.span, self.client_id)
+        mock_get_trace_container.assert_called_once_with(self.span, self.client_id, None)
         mock_registry.convert.assert_called_once_with(mock_trace_container, to_type=self.target_type)
 
     @patch('nat.plugins.data_flywheel.observability.processor.trace_conversion.span_to_dfw.get_trace_container')
@@ -340,7 +340,7 @@ class TestSpanToDfwRecord:
         span_to_dfw_record(self.span, self.target_type, self.client_id)
 
         # Verify get_trace_container was called with correct parameters
-        mock_get_trace_container.assert_called_once_with(self.span, self.client_id)
+        mock_get_trace_container.assert_called_once_with(self.span, self.client_id, None)
 
         # Verify registry convert was called with correct parameters
         mock_registry.convert.assert_called_once_with(mock_trace_container, to_type=self.target_type)
@@ -416,7 +416,7 @@ class TestSpanToDfwRecord:
             span_to_dfw_record(self.span, self.target_type, client_id)
 
             # Verify get_trace_container was called with the specific client_id
-            mock_get_trace_container.assert_called_with(self.span, client_id)
+            mock_get_trace_container.assert_called_with(self.span, client_id, None)
 
 
 class TestIntegrationScenarios:

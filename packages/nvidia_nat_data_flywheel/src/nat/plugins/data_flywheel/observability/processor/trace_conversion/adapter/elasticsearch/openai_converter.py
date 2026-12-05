@@ -307,7 +307,8 @@ def convert_langchain_openai(trace_source: TraceContainer) -> DFWESRecord:
     request_tools = validate_and_convert_tools(tools_schema) if tools_schema else []
 
     # Construct a Request object
-    model_name = str(trace_source.span.attributes.get("nat.subspan.name", "unknown"))
+    span_prefix = trace_source.span_prefix
+    model_name = str(trace_source.span.attributes.get(f"{span_prefix}.subspan.name", "unknown"))
 
     # These parameters don't exist in current span structure, so set to None
     # The schema allows them to be optional
@@ -336,7 +337,7 @@ def convert_langchain_openai(trace_source: TraceContainer) -> DFWESRecord:
                          f"Expected at least one chat response in metadata.")
 
     # Get timestamp with better error handling
-    timestamp_int = extract_timestamp(trace_source.span)
+    timestamp_int = extract_timestamp(trace_source.span, span_prefix)
 
     # Extract additional response metadata from span
     response_id = trace_source.span.attributes.get(
@@ -345,7 +346,7 @@ def convert_langchain_openai(trace_source: TraceContainer) -> DFWESRecord:
     created_timestamp = timestamp_int  # Use same timestamp as the record
 
     # Extract usage information from span attributes using structured models
-    usage_info = extract_usage_info(trace_source.span)
+    usage_info = extract_usage_info(trace_source.span, span_prefix)
     responses = Response(choices=response_choices,
                          id=response_id,
                          object=response_object,
@@ -353,7 +354,7 @@ def convert_langchain_openai(trace_source: TraceContainer) -> DFWESRecord:
                          model=model_name,
                          usage=usage_info.model_dump() if usage_info else None)
 
-    workload_id = trace_source.span.attributes.get("nat.function.name", "unknown")
+    workload_id = trace_source.span.attributes.get(f"{span_prefix}.function.name", "unknown")
 
     try:
         dfw_payload = DFWESRecord(request=request,

@@ -25,6 +25,7 @@ from nat.data_models.span import Span
 from nat.observability.mixin.type_introspection_mixin import TypeIntrospectionMixin
 from nat.observability.processor.processor import Processor
 from nat.plugins.data_flywheel.observability.processor.trace_conversion import span_to_dfw_record
+from nat.plugins.data_flywheel.observability.processor.trace_conversion.span_extractor import resolve_span_prefix
 from nat.utils.type_utils import override
 
 logger = logging.getLogger(__name__)
@@ -63,8 +64,17 @@ class SpanToDFWRecordProcessor(Processor[Span, DFWRecordT | None], TypeIntrospec
     it to the target DFW record format.
     """
 
-    def __init__(self, client_id: str):
+    def __init__(self, client_id: str, span_prefix: str | None = None):
+        """Initialize the processor.
+
+        Args:
+            client_id (str): The client ID to include in the records.
+            span_prefix (str | None): The prefix the span exporter writes the NAT span attributes with
+                (``{prefix}.event_type``, ``{prefix}.metadata``, ...). Defaults to the ``NAT_SPAN_PREFIX``
+                environment variable, or ``"nat"``, like ``SpanExporter``.
+        """
         self._client_id = client_id
+        self._span_prefix = resolve_span_prefix(span_prefix)
 
     @override
     async def process(self, item: Span) -> DFWRecordT | None:
@@ -77,12 +87,16 @@ class SpanToDFWRecordProcessor(Processor[Span, DFWRecordT | None], TypeIntrospec
             DFWRecordT | None: The converted DFW record.
         """
 
-        match item.attributes.get("nat.event_type"):
+        event_type = item.attributes.get(f"{self._span_prefix}.event_type")
+        match event_type:
             case IntermediateStepType.LLM_START:
                 # Extract the concrete type from Optional[DFWRecordT] to avoid passing Optional to converters
                 target_type = self.extract_non_optional_type(self.output_type)
-                dfw_record = span_to_dfw_record(span=item, to_type=target_type, client_id=self._client_id)
+                dfw_record = span_to_dfw_record(span=item,
+                                                to_type=target_type,
+                                                client_id=self._client_id,
+                                                span_prefix=self._span_prefix)
                 return cast(DFWRecordT | None, dfw_record)
             case _:
-                logger.debug("Unsupported event type: '%s'", item.attributes.get("nat.event_type"))
+                logger.debug("Unsupported event type: '%s'", event_type)
                 return None

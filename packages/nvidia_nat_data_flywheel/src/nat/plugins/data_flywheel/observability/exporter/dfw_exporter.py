@@ -72,7 +72,9 @@ class DFWExporter(SpanExporter[Span, dict]):
         # Define the processor chain
         ConcreteSpanToDFWRecordProcessor = processor_factory_to_type(SpanToDFWRecordProcessor, export_contract)
         ConcreteDFWToDictProcessor = processor_factory_from_type(DFWToDictProcessor, export_contract)
-        self.add_processor(ConcreteSpanToDFWRecordProcessor(client_id=client_id))  # type: ignore
+        # Read the span attributes back with the prefix this exporter writes them with
+        self.add_processor(ConcreteSpanToDFWRecordProcessor(client_id=client_id,
+                                                            span_prefix=self._span_prefix))  # type: ignore
         self.add_processor(ConcreteDFWToDictProcessor())
         self.add_processor(
             DictBatchingProcessor(batch_size=batch_size,

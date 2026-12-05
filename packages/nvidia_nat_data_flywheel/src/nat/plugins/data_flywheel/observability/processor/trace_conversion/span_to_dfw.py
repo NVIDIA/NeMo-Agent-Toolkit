@@ -20,6 +20,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from nat.data_models.span import Span
+from nat.plugins.data_flywheel.observability.processor.trace_conversion.span_extractor import resolve_span_prefix
 from nat.plugins.data_flywheel.observability.processor.trace_conversion.trace_adapter_registry import (
     TraceAdapterRegistry,  # noqa: F401
 )
@@ -42,7 +43,7 @@ def _get_string_value(value: Any) -> str:
     return str(value)
 
 
-def get_trace_container(span: Span, client_id: str) -> TraceContainer:
+def get_trace_container(span: Span, client_id: str, span_prefix: str | None = None) -> TraceContainer:
     """Create a TraceContainer from a span for schema detection and conversion.
 
     Extracts trace data from span attributes and creates a TraceContainer where Pydantic's
@@ -51,6 +52,8 @@ def get_trace_container(span: Span, client_id: str) -> TraceContainer:
     Args:
         span (Span): The span containing trace attributes to extract
         client_id (str): The client ID to include in the trace source data
+        span_prefix (str | None): The prefix of the NAT span attributes (``{prefix}.framework``,
+            ``{prefix}.metadata``, ...). Defaults to the ``NAT_SPAN_PREFIX`` environment variable, or ``"nat"``.
 
     Returns:
         TraceContainer: Container with automatically detected source type and original span
@@ -58,18 +61,21 @@ def get_trace_container(span: Span, client_id: str) -> TraceContainer:
     Raises:
         ValueError: If span data doesn't match any registered trace source schemas
     """
+    span_prefix = resolve_span_prefix(span_prefix)
+
     # Extract framework name from span attributes
-    framework = _get_string_value(span.attributes.get("nat.framework", "langchain"))
+    framework = _get_string_value(span.attributes.get(f"{span_prefix}.framework", "langchain"))
 
     # Create trace source data - Pydantic union will detect correct schema type automatically
     source_dict = {
         "source": {
             "framework": framework,
             "input_value": span.attributes.get("input.value", None),
-            "metadata": span.attributes.get("nat.metadata", None),
+            "metadata": span.attributes.get(f"{span_prefix}.metadata", None),
             "client_id": client_id,
         },
-        "span": span
+        "span": span,
+        "span_prefix": span_prefix,
     }
 
     try:
@@ -96,7 +102,10 @@ def get_trace_container(span: Span, client_id: str) -> TraceContainer:
                          f"Original error: {e}") from e
 
 
-def span_to_dfw_record(span: Span, to_type: type[BaseModel], client_id: str) -> BaseModel:
+def span_to_dfw_record(span: Span,
+                       to_type: type[BaseModel],
+                       client_id: str,
+                       span_prefix: str | None = None) -> BaseModel:
     """Convert a span to Data Flywheel record using registered trace adapters.
 
     Creates a TraceContainer from the span, automatically detects the trace source type
@@ -107,6 +116,8 @@ def span_to_dfw_record(span: Span, to_type: type[BaseModel], client_id: str) -> 
         span (Span): The span containing trace data to convert.
         to_type (type[BaseModel]): Target Pydantic model type for the conversion.
         client_id (str): Client identifier to include in the trace data.
+        span_prefix (str | None): The prefix of the NAT span attributes. Defaults to the ``NAT_SPAN_PREFIX``
+            environment variable, or ``"nat"``.
 
     Returns:
         BaseModel: Converted record of the specified type.
@@ -115,5 +126,5 @@ def span_to_dfw_record(span: Span, to_type: type[BaseModel], client_id: str) -> 
         ValueError: If no converter is registered for the detected source type -> target type,
             or if the conversion fails.
     """
-    trace_container = get_trace_container(span, client_id)
+    trace_container = get_trace_container(span, client_id, span_prefix)
     return TraceAdapterRegistry.convert(trace_container, to_type=to_type)

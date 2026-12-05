@@ -180,7 +180,10 @@ class TestSpanToDFWRecordProcessor:
 
         # Verify span_to_dfw_record was called correctly
         expected_type = processor.extract_non_optional_type(processor.output_type)
-        mock_span_to_dfw_record.assert_called_once_with(span=span, to_type=expected_type, client_id=client_id)
+        mock_span_to_dfw_record.assert_called_once_with(span=span,
+                                                        to_type=expected_type,
+                                                        client_id=client_id,
+                                                        span_prefix="nat")
 
         assert result == mock_converted_record
 
@@ -256,7 +259,10 @@ class TestSpanToDFWRecordProcessor:
 
         # Verify all parameters are passed correctly
         expected_type = processor.extract_non_optional_type(processor.output_type)
-        mock_span_to_dfw_record.assert_called_once_with(span=span, to_type=expected_type, client_id=client_id)
+        mock_span_to_dfw_record.assert_called_once_with(span=span,
+                                                        to_type=expected_type,
+                                                        client_id=client_id,
+                                                        span_prefix="nat")
 
     @patch('nat.plugins.data_flywheel.observability.processor.dfw_record_processor.span_to_dfw_record')
     @patch('nat.plugins.data_flywheel.observability.processor.dfw_record_processor.logger')

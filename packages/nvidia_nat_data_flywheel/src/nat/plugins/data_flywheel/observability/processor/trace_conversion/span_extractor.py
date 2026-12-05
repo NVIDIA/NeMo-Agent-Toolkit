@@ -14,12 +14,31 @@
 # limitations under the License.
 
 import logging
+import os
 
 from nat.data_models.intermediate_step import TokenUsageBaseModel
 from nat.data_models.intermediate_step import UsageInfo
 from nat.data_models.span import Span
 
 logger = logging.getLogger(__name__)
+
+
+def resolve_span_prefix(span_prefix: str | None = None) -> str:
+    """Return the prefix of the NAT span attributes (``{prefix}.event_type``, ``{prefix}.metadata``, ...).
+
+    ``SpanExporter`` writes those attributes with its span prefix, which defaults to the ``NAT_SPAN_PREFIX``
+    environment variable, or ``"nat"``. Resolve a missing prefix the same way so the attributes are read back
+    under the keys they were written with.
+
+    Args:
+        span_prefix (str | None): The span prefix, or ``None`` to use the default
+
+    Returns:
+        str: The span prefix
+    """
+    if span_prefix is None:
+        span_prefix = os.getenv("NAT_SPAN_PREFIX", "nat").strip() or "nat"
+    return span_prefix
 
 
 def extract_token_usage(span: Span) -> TokenUsageBaseModel:
@@ -39,19 +58,21 @@ def extract_token_usage(span: Span) -> TokenUsageBaseModel:
     return token_usage
 
 
-def extract_usage_info(span: Span) -> UsageInfo:
+def extract_usage_info(span: Span, span_prefix: str | None = None) -> UsageInfo:
     """Extract usage information from a span.
 
     Args:
         span (Span): The span to extract usage information from
+        span_prefix (str | None): The prefix of the NAT span attributes, see `resolve_span_prefix`
 
     Returns:
         UsageInfo: The usage information
     """
     # Get additional usage metrics from span attributes
+    span_prefix = resolve_span_prefix(span_prefix)
     token_usage = extract_token_usage(span)
-    num_llm_calls = span.attributes.get("nat.usage.num_llm_calls", 0)
-    seconds_between_calls = span.attributes.get("nat.usage.seconds_between_calls", 0)
+    num_llm_calls = span.attributes.get(f"{span_prefix}.usage.num_llm_calls", 0)
+    seconds_between_calls = span.attributes.get(f"{span_prefix}.usage.seconds_between_calls", 0)
 
     usage_info = UsageInfo(token_usage=token_usage,
                            num_llm_calls=num_llm_calls,
@@ -60,16 +81,17 @@ def extract_usage_info(span: Span) -> UsageInfo:
     return usage_info
 
 
-def extract_timestamp(span: Span) -> int:
+def extract_timestamp(span: Span, span_prefix: str | None = None) -> int:
     """Extract timestamp from a span.
 
     Args:
         span (Span): The span to extract timestamp from
+        span_prefix (str | None): The prefix of the NAT span attributes, see `resolve_span_prefix`
 
     Returns:
         int: The timestamp
     """
-    timestamp = span.attributes.get("nat.event_timestamp", 0)
+    timestamp = span.attributes.get(f"{resolve_span_prefix(span_prefix)}.event_timestamp", 0)
     try:
         timestamp_int = int(float(str(timestamp)))
     except (ValueError, TypeError):
