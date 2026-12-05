@@ -159,29 +159,32 @@ class PistonSandbox(Sandbox):
         # and reaches Piston's raw stdout before the wrapper record and its raw stderr, so it is kept alongside.
         parsed = self._parse_wrapper_output(run_json['stdout'])
         if parsed is not None:
-            raw_stdout, wrapper_result = parsed
+            raw_stdout, wrapper_result, trailing_stdout = parsed
             return {
                 'process_status': wrapper_result['process_status'],
-                'stdout': raw_stdout + wrapper_result['stdout'],
+                'stdout': raw_stdout + wrapper_result['stdout'] + trailing_stdout,
                 'stderr': run_json['stderr'] + wrapper_result['stderr'],
             }
         return {'process_status': "completed", 'stdout': run_json['stdout'], 'stderr': run_json['stderr']}
 
     @staticmethod
-    def _parse_wrapper_output(stdout: str) -> tuple[str, dict[str, str]] | None:
-        """Split stdout into the output before the ``execute_code`` wrapper record and the result that record holds.
+    def _parse_wrapper_output(stdout: str) -> tuple[str, dict[str, str], str] | None:
+        """Split stdout around the ``execute_code`` wrapper record.
 
-        The wrapper writes a newline and ``WRAPPER_RESULT_MARKER`` before its JSON, so the record is found even when
-        descriptor-level output before it does not end with a newline. The search includes that newline: JSON escapes
-        newlines inside strings, so marker text in the captured stdout or stderr is never taken for the record.
-        Returns None when there is no valid record.
+        Returns the output before the record, the result the record holds and the output after it, or None when there
+        is no valid record. The wrapper writes a newline and ``WRAPPER_RESULT_MARKER`` before its JSON, so the record is
+        found even when descriptor-level output before it does not end with a newline. The search includes that
+        newline: JSON escapes newlines inside strings, so marker text in the captured stdout or stderr is never taken
+        for the record. Only the JSON value is decoded, so output written after the record (for example by ``atexit``
+        handlers during interpreter shutdown) does not discard the status.
         """
         boundary = "\n" + WRAPPER_RESULT_MARKER
         start = stdout.rfind(boundary)
         if start == -1:
             return None
+        record_start = start + len(boundary)
         try:
-            result = json.loads(stdout[start + len(boundary):])
+            result, record_end = json.JSONDecoder().raw_decode(stdout, record_start)
         except (ValueError, RecursionError):
             return None
         if not isinstance(result, dict):
@@ -189,8 +192,11 @@ class PistonSandbox(Sandbox):
         fields = {key: result.get(key) for key in ("process_status", "stdout", "stderr")}
         if not all(isinstance(value, str) for value in fields.values()):
             return None
-        # The separator newline the wrapper writes before the marker is not part of the output.
-        return stdout[:start], fields
+        # The newlines the wrapper writes around the record are not part of the output.
+        trailing = stdout[record_end:]
+        if trailing.startswith("\n"):
+            trailing = trailing[1:]
+        return stdout[:start], fields, trailing
 
     @override
     def _prepare_request(self, generated_code: str, timeout_seconds: float, **kwargs) -> dict[str, Any]:

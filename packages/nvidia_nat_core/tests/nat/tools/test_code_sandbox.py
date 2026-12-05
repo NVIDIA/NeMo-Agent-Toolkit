@@ -135,6 +135,17 @@ def test_marker_text_in_captured_output_is_not_the_record(sandbox: PistonSandbox
     assert result == {"process_status": "error", "stdout": captured_stdout, "stderr": captured_stderr + traceback_text}
 
 
+@pytest.mark.parametrize("trailing", ["shutdown\n", "partial", "{\"process_status\": \"completed\"}\n"])
+def test_output_after_the_wrapper_record_keeps_its_status(sandbox: PistonSandbox, trailing: str):
+    """Output written after the record, such as by ``atexit`` handlers, does not discard the wrapper status."""
+    traceback_text = "Traceback (most recent call last):\nZeroDivisionError: division by zero\n"
+    stdout = "before\n" + _wrapper_line("error", "captured\n", traceback_text) + trailing
+
+    result = sandbox._parse_request_output(_piston_response(stdout))
+
+    assert result == {"process_status": "error", "stdout": "before\ncaptured\n" + trailing, "stderr": traceback_text}
+
+
 def test_nonzero_exit_code_is_an_error(sandbox: PistonSandbox):
     result = sandbox._parse_request_output(_piston_response("", "SyntaxError: invalid syntax\n", code=1))
 
@@ -159,6 +170,11 @@ def test_nonzero_exit_code_is_an_error(sandbox: PistonSandbox):
         ("import os\nos.write(1, b'progress\\r')\n1 / 0", "error", "progress\r", "ZeroDivisionError"),
         (f"print({WRAPPER_RESULT_MARKER!r})\n1 / 0", "error", WRAPPER_RESULT_MARKER + "\n\n", "ZeroDivisionError"),
         (f"import sys\nprint({WRAPPER_RESULT_MARKER!r}, file=sys.stderr)\n1 / 0", "error", "", "ZeroDivisionError"),
+        ("import atexit\natexit.register(print, 'bye')\n1 / 0", "error", "bye\n", "ZeroDivisionError"),
+        ("import atexit, os, sys\natexit.register(lambda: (sys.stdout.flush(), os.write(1, b'bye')))\n1 / 0",
+         "error",
+         "bye",
+         "ZeroDivisionError"),
     ],
 )
 async def test_execute_code_returns_the_generated_code_result(sandbox: PistonSandbox,
