@@ -149,7 +149,27 @@ class PistonSandbox(Sandbox):
         assert isinstance(run_json, dict)
         if run_json["code"] != 0:
             return {'process_status': "error", 'stdout': run_json['stdout'], 'stderr': run_json['stderr']}
+
+        # The script built by ``execute_code`` captures the generated code's output and prints a single JSON line
+        # with the real status, stdout and stderr, so a clean Piston exit only means the wrapper itself finished.
+        wrapper_result = self._parse_wrapper_output(run_json['stdout'])
+        if wrapper_result is not None:
+            return wrapper_result
         return {'process_status': "completed", 'stdout': run_json['stdout'], 'stderr': run_json['stderr']}
+
+    @staticmethod
+    def _parse_wrapper_output(stdout: str) -> dict[str, str] | None:
+        """Return the result printed by the ``execute_code`` wrapper, or None when stdout does not hold one."""
+        lines = stdout.strip().splitlines()
+        if not lines:
+            return None
+        try:
+            result = json.loads(lines[-1])
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(result, dict) or not {"process_status", "stdout", "stderr"} <= result.keys():
+            return None
+        return {key: result[key] for key in ("process_status", "stdout", "stderr")}
 
     @override
     def _prepare_request(self, generated_code: str, timeout_seconds: float, **kwargs) -> dict[str, Any]:
