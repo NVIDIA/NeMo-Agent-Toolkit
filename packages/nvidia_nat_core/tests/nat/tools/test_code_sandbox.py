@@ -121,6 +121,20 @@ def test_output_without_wrapper_result_is_returned_as_is(sandbox: PistonSandbox,
     assert result == {"process_status": "completed", "stdout": stdout, "stderr": "warning\n"}
 
 
+@pytest.mark.parametrize("captured_stdout, captured_stderr",
+                         [(WRAPPER_RESULT_MARKER + "\n", ""), ("", WRAPPER_RESULT_MARKER + "\n"),
+                          ("x\n" + WRAPPER_RESULT_MARKER + "{}\n", "")])
+def test_marker_text_in_captured_output_is_not_the_record(sandbox: PistonSandbox,
+                                                          captured_stdout: str,
+                                                          captured_stderr: str):
+    traceback_text = "Traceback (most recent call last):\nZeroDivisionError: division by zero\n"
+    stdout = _wrapper_line("error", captured_stdout, captured_stderr + traceback_text)
+
+    result = sandbox._parse_request_output(_piston_response(stdout))
+
+    assert result == {"process_status": "error", "stdout": captured_stdout, "stderr": captured_stderr + traceback_text}
+
+
 def test_nonzero_exit_code_is_an_error(sandbox: PistonSandbox):
     result = sandbox._parse_request_output(_piston_response("", "SyntaxError: invalid syntax\n", code=1))
 
@@ -143,6 +157,8 @@ def test_nonzero_exit_code_is_an_error(sandbox: PistonSandbox):
         ("import os\nos.write(1, b'hello')", "completed", "hello", None),
         ("import os\nos.write(1, b'hello')\n1 / 0", "error", "hello", "ZeroDivisionError"),
         ("import os\nos.write(1, b'progress\\r')\n1 / 0", "error", "progress\r", "ZeroDivisionError"),
+        (f"print({WRAPPER_RESULT_MARKER!r})\n1 / 0", "error", WRAPPER_RESULT_MARKER + "\n\n", "ZeroDivisionError"),
+        (f"import sys\nprint({WRAPPER_RESULT_MARKER!r}, file=sys.stderr)\n1 / 0", "error", "", "ZeroDivisionError"),
     ],
 )
 async def test_execute_code_returns_the_generated_code_result(sandbox: PistonSandbox,

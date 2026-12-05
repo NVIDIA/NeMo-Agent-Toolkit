@@ -172,13 +172,16 @@ class PistonSandbox(Sandbox):
         """Split stdout into the output before the ``execute_code`` wrapper record and the result that record holds.
 
         The wrapper writes a newline and ``WRAPPER_RESULT_MARKER`` before its JSON, so the record is found even when
-        descriptor-level output before it does not end with a newline. Returns None when there is no valid record.
+        descriptor-level output before it does not end with a newline. The search includes that newline: JSON escapes
+        newlines inside strings, so marker text in the captured stdout or stderr is never taken for the record.
+        Returns None when there is no valid record.
         """
-        start = stdout.rfind(WRAPPER_RESULT_MARKER)
+        boundary = "\n" + WRAPPER_RESULT_MARKER
+        start = stdout.rfind(boundary)
         if start == -1:
             return None
         try:
-            result = json.loads(stdout[start + len(WRAPPER_RESULT_MARKER):])
+            result = json.loads(stdout[start + len(boundary):])
         except (ValueError, RecursionError):
             return None
         if not isinstance(result, dict):
@@ -186,9 +189,8 @@ class PistonSandbox(Sandbox):
         fields = {key: result.get(key) for key in ("process_status", "stdout", "stderr")}
         if not all(isinstance(value, str) for value in fields.values()):
             return None
-        prefix = stdout[:start]
-        # Drop the separator newline the wrapper writes before the marker.
-        return prefix[:-1] if prefix.endswith("\n") else prefix, fields
+        # The separator newline the wrapper writes before the marker is not part of the output.
+        return stdout[:start], fields
 
     @override
     def _prepare_request(self, generated_code: str, timeout_seconds: float, **kwargs) -> dict[str, Any]:
