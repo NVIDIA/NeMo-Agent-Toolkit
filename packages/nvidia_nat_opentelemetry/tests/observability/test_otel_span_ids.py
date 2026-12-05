@@ -23,3 +23,25 @@ def test_otel_span_ids_are_non_zero():
     assert ctx.span_id != 0
     assert len(f"{ctx.trace_id:032x}") == 32
     assert len(f"{ctx.span_id:016x}") == 16
+
+
+def test_otel_span_add_event_and_record_exception_can_be_encoded():
+    """Events added through ``add_event`` and ``record_exception`` are OpenTelemetry events, so they encode."""
+    from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
+    from opentelemetry.trace import StatusCode
+
+    s = OtelSpan(name="test", context=None, parent=None, attributes={})
+    s.add_event("checkpoint", {"step": 1}, timestamp=1_000)
+    try:
+        raise ValueError("boom")
+    except ValueError as error:
+        s.record_exception(error, timestamp=2_000)
+
+    assert [(event.name, event.timestamp) for event in s.events] == [("checkpoint", 1_000), ("exception", 2_000)]
+    assert s.events[1].attributes["exception.type"] == "ValueError"
+    assert s.status.status_code == StatusCode.ERROR
+
+    encoded_events = encode_spans([s]).resource_spans[0].scope_spans[0].spans[0].events
+    assert [(event.name, event.time_unix_nano) for event in encoded_events] == [("checkpoint", 1_000),
+                                                                                ("exception", 2_000)]
+    assert '"name": "exception"' in s.to_json()

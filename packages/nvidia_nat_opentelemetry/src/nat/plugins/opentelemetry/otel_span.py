@@ -341,7 +341,7 @@ class OtelSpan(Span):
         """
         if timestamp is None:
             timestamp = int(time.time() * 1e9)
-        self._events.append({"name": name, "attributes": attributes or {}, "timestamp": timestamp})
+        self._events.append(Event(name=name, attributes=attributes or {}, timestamp=timestamp))
 
     def update_name(self, name: str) -> None:
         """Update the span name.
@@ -431,7 +431,7 @@ class OtelSpan(Span):
             event_attrs.update(attributes)
 
         # Add the event to the span
-        self.add_event("exception", event_attrs)
+        self.add_event("exception", event_attrs, timestamp=timestamp)
 
         # Set the span status to error
         self.set_status(Status(StatusCode.ERROR, exc_message))

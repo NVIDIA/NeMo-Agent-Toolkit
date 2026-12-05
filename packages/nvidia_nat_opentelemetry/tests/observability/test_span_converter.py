@@ -94,3 +94,33 @@ def test_converted_span_kind_without_event_type_is_unknown():
 
     assert otel_span.attributes[OpenInferenceSpanAttributes.OPENINFERENCE_SPAN_KIND] == (
         OpenInferenceSpanKindValues.UNKNOWN.value)
+
+
+def test_converted_span_events_can_be_encoded_for_otlp_export():
+    """Events added to a NAT span reach the OTLP encoder and the JSON dump as OpenTelemetry events.
+
+    Exporters read ``event.name``, ``event.attributes`` and ``event.timestamp``, so an event stored in
+    any other shape fails the export of the whole batch the span is in.
+    """
+    from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
+
+    nat_span = nat_span_module.Span(name="tool", attributes={})
+    nat_span.add_event("retry", {"attempt": 2})
+    timestamp_ns = nat_span.events[0].timestamp
+
+    otel_span = convert_span_to_otel(nat_span)
+
+    assert len(otel_span.events) == 1
+    event = otel_span.events[0]
+    assert event.name == "retry"
+    assert dict(event.attributes) == {"attempt": 2}
+    assert event.timestamp == int(timestamp_ns)
+
+    request = encode_spans([otel_span])
+    encoded_events = request.resource_spans[0].scope_spans[0].spans[0].events
+    assert [encoded_event.name for encoded_event in encoded_events] == ["retry"]
+    assert encoded_events[0].time_unix_nano == int(timestamp_ns)
+    assert encoded_events[0].attributes[0].key == "attempt"
+    assert encoded_events[0].attributes[0].value.int_value == 2
+
+    assert '"name": "retry"' in otel_span.to_json()
