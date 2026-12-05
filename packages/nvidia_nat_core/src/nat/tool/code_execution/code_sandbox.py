@@ -176,13 +176,22 @@ class PistonSandbox(Sandbox):
         found even when descriptor-level output before it does not end with a newline. The search includes that
         newline: JSON escapes newlines inside strings, so marker text in the captured stdout or stderr is never taken
         for the record. Only the JSON value is decoded, so output written after the record (for example by ``atexit``
-        handlers during interpreter shutdown) does not discard the status.
+        handlers during interpreter shutdown) does not discard the status, and a marker in that output that does not
+        hold a valid record does not hide the record before it.
         """
         boundary = "\n" + WRAPPER_RESULT_MARKER
+        # Shutdown output can repeat the marker after the record; take the last occurrence that holds a valid record.
         start = stdout.rfind(boundary)
-        if start == -1:
-            return None
-        record_start = start + len(boundary)
+        while start != -1:
+            parsed = PistonSandbox._parse_wrapper_record(stdout, start, start + len(boundary))
+            if parsed is not None:
+                return parsed
+            start = stdout.rfind(boundary, 0, start)
+        return None
+
+    @staticmethod
+    def _parse_wrapper_record(stdout: str, start: int, record_start: int) -> tuple[str, dict[str, str], str] | None:
+        """Decode the record whose marker starts at ``start`` and whose JSON starts at ``record_start``."""
         try:
             result, record_end = json.JSONDecoder().raw_decode(stdout, record_start)
         except (ValueError, RecursionError):

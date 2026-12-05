@@ -135,7 +135,19 @@ def test_marker_text_in_captured_output_is_not_the_record(sandbox: PistonSandbox
     assert result == {"process_status": "error", "stdout": captured_stdout, "stderr": captured_stderr + traceback_text}
 
 
-@pytest.mark.parametrize("trailing", ["shutdown\n", "partial", "{\"process_status\": \"completed\"}\n"])
+@pytest.mark.parametrize(
+    "trailing",
+    [
+        "shutdown\n",
+        "partial",
+        "{\"process_status\": \"completed\"}\n",
+        WRAPPER_RESULT_MARKER + "{}\n",
+        WRAPPER_RESULT_MARKER + "{\"process_status\": \"comp",
+        WRAPPER_RESULT_MARKER + json.dumps({
+            "process_status": 1, "stdout": "", "stderr": ""
+        }) + "\n",
+    ],
+)
 def test_output_after_the_wrapper_record_keeps_its_status(sandbox: PistonSandbox, trailing: str):
     """Output written after the record, such as by ``atexit`` handlers, does not discard the wrapper status."""
     traceback_text = "Traceback (most recent call last):\nZeroDivisionError: division by zero\n"
@@ -174,6 +186,10 @@ def test_nonzero_exit_code_is_an_error(sandbox: PistonSandbox):
         ("import atexit, os, sys\natexit.register(lambda: (sys.stdout.flush(), os.write(1, b'bye')))\n1 / 0",
          "error",
          "bye",
+         "ZeroDivisionError"),
+        (f"import atexit\natexit.register(print, {WRAPPER_RESULT_MARKER + '{}'!r})\n1 / 0",
+         "error",
+         WRAPPER_RESULT_MARKER + "{}\n",
          "ZeroDivisionError"),
     ],
 )
