@@ -20,8 +20,10 @@ limitations under the License.
 # NVIDIA NeMo Agent Toolkit
 
 > [!WARNING]
-> ⚠️ **Deprecation Notice:** NVIDIA NeMo Agent Toolkit has been deprecated as of October 2026 and will reach end of life (EOL) by end of year **2026**. Depending on your needs, migrate to: [NeMo Relay](<https://github.com/NVIDIA/NeMo-Relay>) for observability, middleware, and governance. [NeMo Helix](<https://github.com/NVIDIA-NeMo/nemo-helix>) for a unified CLI with evaluation, optimization, and hardening capabilities. [NeMo Fabric](<https://github.com/NVIDIA/NeMo-Fabric>) for a consistent interface to run agent harnesses and custom agents.
-> We recommend completing your migration before the EOL date.
+> **End-of-Life Notice**
+>
+> NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+> See the [Migration Guide](./docs/source/resources/migration-guide.md#nemo-agent-toolkit-deprecation) for alternatives.
 
 <!-- vale off (due to hyperlinks) -->
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-green.svg)](https://opensource.org/licenses/Apache-2.0)
@@ -152,25 +154,12 @@ Before getting started, it's possible to run this simple workflow and many other
 
 * 📖 [Documentation](https://docs.nvidia.com/nemo/agent-toolkit/latest/): Explore the full documentation for NeMo Agent Toolkit.
 * 🧭 [Get Started Guide](./docs/source/get-started/installation.md): Set up your environment and start building with NeMo Agent Toolkit.
-* 🤝 [Contributing](./docs/source/resources/contributing/index.md): Learn how to contribute to NeMo Agent Toolkit and set up your development environment.
+* 🤝 [Contributing](./docs/source/resources/contributing/index.md): Review the development setup and historical contribution guidelines.
 * 🧪 [Examples](./examples/README.md): Explore examples of NeMo Agent Toolkit workflows located in the [`examples`](./examples) directory of the source repository.
 * 🛠️ [Create and Customize NeMo Agent Toolkit Workflows](docs/source/get-started/tutorials/customize-a-workflow.md): Learn how to create and customize NeMo Agent Toolkit workflows.
 * 🤖 [AI Coding Agent Skill](./docs/source/resources/contributing/agent-skills.md): Install the NeMo Agent Toolkit skill and use example prompts for agent-assisted development.
 * 🎯 [Evaluate with NeMo Agent Toolkit](./docs/source/improve-workflows/evaluate.md): Learn how to evaluate your NeMo Agent Toolkit workflows.
 * 🆘 [Troubleshooting](./docs/source/resources/troubleshooting.md): Get help with common issues.
-
-
-## 🛣️ Roadmap
-
-- [x] Automatic Reinforcement Learning (RL) to fine-tune LLMs for a specific agent.
-- [x] Integration with [NVIDIA Dynamo](https://github.com/ai-dynamo/dynamo) to reduce LLM latency at scale.
-- [x] Improve agent throughput with KV-Cache optimization.
-- [ ] Improved, standalone evaluation harness and migration to [ATIF](https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md) for trajectory format.
-- [ ] Support for additional programming languages (TypeScript, Rust, Go, WASM) with compiled libraries.
-- [ ] Phasing out wrapping architecture to ease onboarding for more agents.
-- [ ] Support for adding skills and sandboxes to existing agents.
-- [ ] MCP authentication improvements.
-- [ ] Improved memory interface to support self-improving agents.
 
 ## 📊 Telemetry
 

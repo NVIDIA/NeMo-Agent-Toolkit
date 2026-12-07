@@ -19,6 +19,11 @@ limitations under the License.
 
 # NVIDIA NeMo Agent Toolkit Security Subpackage
 
+> **End-of-Life Notice**
+>
+> NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+> See the [Migration Guide](https://docs.nvidia.com/nemo/agent-toolkit/latest/resources/migration-guide.html#nemo-agent-toolkit-deprecation) for alternatives.
+
 Subpackage for security and red-team interfaces in NeMo Agent Toolkit.
 
 For more information about the NVIDIA NeMo Agent Toolkit, please visit the [NeMo Agent Toolkit GitHub Repo](https://github.com/NVIDIA/NeMo-Agent-Toolkit).

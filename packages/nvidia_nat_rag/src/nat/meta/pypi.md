@@ -19,6 +19,11 @@ limitations under the License.
 
 # NVIDIA NeMo Agent Toolkit RAG Library Subpackage
 
+> **End-of-Life Notice**
+>
+> NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+> See the [Migration Guide](https://docs.nvidia.com/nemo/agent-toolkit/latest/resources/migration-guide.html#nemo-agent-toolkit-deprecation) for alternatives.
+
 Subpackage for NVIDIA RAG library integration in NeMo Agent Toolkit.
 
 This package provides integration with the NVIDIA RAG Blueprint library, allowing NeMo Agent Toolkit workflows to use retrieval-augmented generation capabilities with flexible configuration.

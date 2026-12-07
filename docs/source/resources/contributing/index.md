@@ -19,19 +19,14 @@
 
 :::{warning}
 
-⚠️ **Deprecation Notice:** NVIDIA NeMo Agent Toolkit has been deprecated as of October 2026 and will reach end of life (EOL) by end of year **2026**. Depending on your needs, migrate to: [NeMo Relay](<https://github.com/NVIDIA/NeMo-Relay>) for observability, middleware, and governance. [NeMo Helix](<https://github.com/NVIDIA-NeMo/nemo-helix>) for a unified CLI with evaluation, optimization, and hardening capabilities. [NeMo Fabric](<https://github.com/NVIDIA/NeMo-Fabric>) for a consistent interface to run agent harnesses and custom agents.
-We recommend completing your migration before the EOL date.
+**End-of-Life Notice**
+
+NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+See the [Migration Guide](../migration-guide.md#nemo-agent-toolkit-deprecation) for alternatives.
 
 :::
 
-NeMo Agent Toolkit accepts only bug reports and bug-fix contributions during the remaining maintenance period.
-
-* **Issues:** Only bugs should be filed. Feature requests will be closed. To report a bug, file a [bug report](https://github.com/NVIDIA/NeMo-Agent-Toolkit/issues/new/choose) describing the problem in detail. The team evaluates and triages bugs. If you believe a bug needs priority attention, comment on the issue to notify the team.
-* **Pull requests:** Only bug fixes may be opened as pull requests. Follow the [code contributions](#code-contributions) guide below to fix an existing bug. If you need more context on an issue, ask in a comment.
-
-Newly opened issues and pull requests receive an automated comment with the deprecation notice and the applicable contribution policy.
-
-As contributors and maintainers of NeMo Agent Toolkit, you are expected to abide by the NeMo Agent Toolkit code of conduct. More information can be found at: [Contributor Code of Conduct](./code-of-conduct.md).
+The development setup and historical contribution guidelines are provided for reference.
 
 ## Set Up Your Development Environment
 ### Prerequisites
@@ -127,43 +122,9 @@ Due to maintaining separate packages, some of which conflict with one another, t
 
 ## Code contributions
 
-Only bug-fix pull requests are accepted. Please ensure that all contributions adhere to the latest version notes within the [Migration Guide](../migration-guide.md).
-
-### Example Workflow Contributions
-Only bug fixes to existing example workflows are accepted in this repository. New example workflows and feature additions are no longer accepted.
-
-### Your first issue
-
-1. Find an issue to work on. The best way is to search for issues with the [good first issue](https://github.com/NVIDIA/NeMo-Agent-Toolkit/issues) label.
-1. Make sure that you can contribute your work to open source (no license and/or patent conflict is introduced by your code). You will need to [`sign`](#signing-your-work) your commit.
-1. Comment on the issue stating that you are going to work on it.
-1. [Fork the NeMo Agent Toolkit repository](https://github.com/NVIDIA/NeMo-Agent-Toolkit/fork)
-1. Code!
-    - Make sure to update existing unit tests!
-    - Ensure the [license headers are set properly](./licensing.md).
-1. Verify your changes:
-    * Run the style and lint checks, from the root of the repository run:
-        ```bash
-        ./ci/scripts/checks.sh
-        ```
-    * Run all unittests and verify that they are passing, from the root of the repository run:
-        ```bash
-        pytest
-        ```
-      If you added an integration test, or changed code that is covered by an integration test, you will need to run the integration tests. Refer to the [Running Tests](./testing/running-tests.md) guide for more information on running integration tests, along with the [Writing Integration Tests](./testing/running-tests.md#writing-integration-tests) section.
-    * Optionally [run the entire CI pipeline locally](./testing/running-ci-locally.md) with the `./ci/scripts/run_ci_local.sh all` command. This is useful if CI is failing in GitHub Actions and you want to debug the issue locally.
-1. When done, [create your pull request](https://github.com/NVIDIA/NeMo-Agent-Toolkit/compare). Select `develop` as the `Target branch` of your pull request.
-    - Ensure the body of the pull request references the issue you are working on in the form of `Closes #<issue number>`.
-1. Wait for other developers to review your code and update code as needed.
-1. Once reviewed and approved, a NeMo Agent Toolkit developer will merge your pull request.
-
-Remember, if you are unsure about anything, don't hesitate to comment on issues and ask for clarifications!
-
 ### Signing Your Work
 
-* We require that all contributors "sign-off" on their commits. This certifies that the contribution is your original work, or you have rights to submit it under the same license, or a compatible license.
-
-  * Any contribution which contains commits that are not Signed-Off will not be accepted.
+* The project required a sign-off on every contribution. A sign-off certifies that the contribution is your original work or that you have the right to submit it under the same or a compatible license.
 
 * To sign off on a commit you simply use the `--signoff` (or `-s`) option when committing your changes:
   ```bash
@@ -212,16 +173,6 @@ Remember, if you are unsure about anything, don't hesitate to comment on issues 
       maintained indefinitely and may be redistributed consistent with
       this project or the open source license(s) involved.
   ```
-
-### Seasoned developers
-
-Once you have gotten your feet wet and are more comfortable with the code, you can review the prioritized issues for our next release in our [issue tracker](https://github.com/NVIDIA/NeMo-Agent-Toolkit/issues).
-
-:::{tip}
-Always review the release board with the highest number for issues to work on. This is where NeMo Agent Toolkit developers also focus their efforts.
-:::
-
-Review the unassigned issues and choose an issue that you are comfortable contributing. Ensure you comment on the issue before you begin to inform others that you are working on it. If you have questions about implementing the issue, comment your questions in the issue instead of the PR.
 
 ## Developing with NeMo Agent Toolkit
 

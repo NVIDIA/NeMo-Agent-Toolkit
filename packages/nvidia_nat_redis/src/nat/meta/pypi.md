@@ -19,6 +19,11 @@ limitations under the License.
 
 # NVIDIA NeMo Agent Toolkit Redis Compatibility Package
 
+> **End-of-Life Notice**
+>
+> NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+> See the [Migration Guide](https://docs.nvidia.com/nemo/agent-toolkit/latest/resources/migration-guide.html#nemo-agent-toolkit-deprecation) for alternatives.
+
 `nvidia-nat-redis` is a compatibility package for the Redis integration in NeMo Agent Toolkit.
 
 The Redis plugin implementation is maintained by Redis in the [`nemo-agent-toolkit-redis`](https://pypi.org/project/nemo-agent-toolkit-redis/) package. Install that package directly for new projects, or install this package when you need the historical `nvidia-nat-redis` distribution name.
