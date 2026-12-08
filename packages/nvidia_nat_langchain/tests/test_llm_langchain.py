@@ -149,6 +149,32 @@ class TestOpenAILangChain:
         mock_httpx_async_client.assert_called_once()
         assert mock_httpx_async_client.call_args.kwargs["verify"] is verify_ssl
 
+    @patch("nat.plugins.langchain.llm.patch_with_retry")
+    @patch("langchain_openai.ChatOpenAI")
+    async def test_auto_retry_enabled_by_default(self,
+                                                 mock_chat: MagicMock,
+                                                 mock_patch_retry: MagicMock,
+                                                 oa_cfg: OpenAIModelConfig,
+                                                 mock_builder: MagicMock):
+        """When do_auto_retry is True (default), patch_with_retry is called."""
+        mock_patch_retry.return_value = mock_chat.return_value
+        async with openai_langchain(oa_cfg, mock_builder):
+            pass
+        mock_patch_retry.assert_called_once()
+
+    @patch("nat.plugins.langchain.llm.patch_with_retry")
+    @patch("langchain_openai.ChatOpenAI")
+    async def test_auto_retry_disabled(self,
+                                       mock_chat: MagicMock,
+                                       mock_patch_retry: MagicMock,
+                                       oa_cfg: OpenAIModelConfig,
+                                       mock_builder: MagicMock):
+        """When do_auto_retry is False, patch_with_retry is not called."""
+        oa_cfg.do_auto_retry = False
+        async with openai_langchain(oa_cfg, mock_builder):
+            pass
+        mock_patch_retry.assert_not_called()
+
 
 # ---------------------------------------------------------------------------
 # Azure OpenAI → LangChain wrapper tests
@@ -182,6 +208,31 @@ class TestAzureOpenAILangChain:
             pass
         mock_httpx_async_client.assert_called_once()
         assert mock_httpx_async_client.call_args.kwargs["verify"] is verify_ssl
+
+    @patch("langchain_openai.AzureChatOpenAI")
+    async def test_stream_usage_enabled(self, mock_chat, azure_cfg, mock_builder, mock_httpx_async_client):
+        """Streaming token usage must be requested; AzureChatOpenAI leaves it unset with a custom http client."""
+        mock_httpx_async_client.aclose = AsyncMock()
+        async with azure_openai_langchain(azure_cfg, mock_builder):
+            pass
+        assert mock_chat.call_args.kwargs["stream_usage"] is True
+
+    @patch("langchain_openai.AzureChatOpenAI")
+    async def test_stream_usage_in_config_does_not_duplicate_keyword(self,
+                                                                     mock_chat,
+                                                                     azure_cfg,
+                                                                     mock_builder,
+                                                                     mock_httpx_async_client):
+        """An explicit ``stream_usage`` in the config is preserved and not passed twice."""
+        mock_httpx_async_client.aclose = AsyncMock()
+        azure_cfg = AzureOpenAIModelConfig(azure_deployment="gpt-4",
+                                           api_key="test-key",
+                                           azure_endpoint="https://test.openai.azure.com",
+                                           api_version="2024-02-01",
+                                           stream_usage=False)
+        async with azure_openai_langchain(azure_cfg, mock_builder):
+            pass
+        assert mock_chat.call_args.kwargs["stream_usage"] is False
 
 
 class TestOCILangChain:
@@ -319,6 +370,23 @@ class TestBedrockLangChain:
             async with aws_bedrock_langchain(bedrock_cfg_wrong_api, mock_builder):
                 pass
         mock_chat.assert_not_called()
+
+    @pytest.mark.parametrize("round_trip", [False, True], ids=["as_loaded", "after_round_trip"])
+    @patch("langchain_aws.ChatBedrockConverse")
+    async def test_default_region_not_forwarded(self, mock_chat, bedrock_cfg, mock_builder, round_trip):
+        """The "None" default must not reach boto3, even after the round trip that `nat serve` does."""
+        if round_trip:
+            bedrock_cfg = AWSBedrockModelConfig.model_validate(
+                bedrock_cfg.model_dump(mode="json", by_alias=True, round_trip=True))
+            assert "region_name" in bedrock_cfg.model_fields_set
+        async with aws_bedrock_langchain(bedrock_cfg, mock_builder):
+            assert "region_name" not in mock_chat.call_args.kwargs
+
+    @patch("langchain_aws.ChatBedrockConverse")
+    async def test_region_forwarded(self, mock_chat, mock_builder):
+        cfg = AWSBedrockModelConfig(model_name="ai21.j2-ultra", region_name="us-west-2")
+        async with aws_bedrock_langchain(cfg, mock_builder):
+            assert mock_chat.call_args.kwargs["region_name"] == "us-west-2"
 
 
 # ---------------------------------------------------------------------------
@@ -497,6 +565,29 @@ class TestDynamoLangChain:
         mock_httpx_async_client.assert_called_once()
         assert mock_httpx_async_client.call_args.kwargs["verify"] is verify_ssl
 
+    @pytest.mark.parametrize("verify_ssl", [True, False], ids=["verify_ssl_true", "verify_ssl_false"])
+    async def test_verify_ssl_not_forwarded_to_chat_openai(self, mock_builder, verify_ssl):
+        """verify_ssl only configures the httpx client.
+
+        ChatOpenAI moves unknown kwargs into model_kwargs and forwards them to the OpenAI SDK's create(),
+        which rejects verify_ssl with a TypeError on every call.
+        """
+        cfg = DynamoModelConfig(model_name="test-model",
+                                base_url="http://localhost:8000/v1",
+                                api_key="test-key",
+                                verify_ssl=verify_ssl)
+        async with dynamo_langchain(cfg, mock_builder) as client:
+            assert "verify_ssl" not in client.model_kwargs
+
+    async def test_verify_ssl_not_forwarded_after_round_trip(self, mock_builder):
+        """`nat serve` reloads a round-trip dump of the config, which marks verify_ssl as set."""
+        cfg = DynamoModelConfig(model_name="test-model", base_url="http://localhost:8000/v1", api_key="test-key")
+        cfg = DynamoModelConfig.model_validate(cfg.model_dump(mode="json", by_alias=True, round_trip=True))
+        assert "verify_ssl" in cfg.model_fields_set
+
+        async with dynamo_langchain(cfg, mock_builder) as client:
+            assert "verify_ssl" not in client.model_kwargs
+
 
 # ---------------------------------------------------------------------------
 # LiteLLM → LangChain wrapper tests
@@ -549,3 +640,37 @@ def test_decorator_registration(mock_global_registry):
     assert registry._llm_client_map[(OCIModelConfig, LLMFrameworkEnum.LANGCHAIN)] is oci_langchain
     assert registry._llm_client_map[(AWSBedrockModelConfig, LLMFrameworkEnum.LANGCHAIN)] is aws_bedrock_langchain
     assert registry._llm_client_map[(DynamoModelConfig, LLMFrameworkEnum.LANGCHAIN)] is dynamo_langchain
+
+
+@pytest.mark.parametrize("thinking", [None, True], ids=["thinking_unset", "thinking_on"])
+async def test_nim_langchain_retries_a_rate_limit_with_thinking(thinking):
+    """Turning thinking on must not turn automatic retries off."""
+    from langchain_core.messages import AIMessage
+    from langchain_core.outputs import ChatGeneration
+    from langchain_core.outputs import ChatResult
+    from langchain_nvidia_ai_endpoints import ChatNVIDIA
+
+    from nat.builder.workflow_builder import WorkflowBuilder
+
+    class RateLimited(Exception):
+        status_code = 429
+
+    calls: list[list[str]] = []
+
+    async def fake_agenerate(self, messages, *args, **kwargs):
+        calls.append([m.content for m in messages])
+        if len(calls) == 1:
+            raise RateLimited("429 Too Many Requests")
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content="ok"))])
+
+    config = NIMModelConfig(model_name="nvidia/nvidia-nemotron-nano-9b-v2", api_key="test", thinking=thinking)
+    async with WorkflowBuilder() as builder:
+        await builder.add_llm("llm", config)
+        llm = await builder.get_llm("llm", wrapper_type=LLMFrameworkEnum.LANGCHAIN)
+        with patch.object(ChatNVIDIA, "_agenerate", fake_agenerate), patch("asyncio.sleep"):
+            result = await llm.ainvoke("hi")
+
+    assert result.content == "ok"
+    assert len(calls) == 2
+    if thinking:
+        assert all(attempt[0] == "/think" for attempt in calls)

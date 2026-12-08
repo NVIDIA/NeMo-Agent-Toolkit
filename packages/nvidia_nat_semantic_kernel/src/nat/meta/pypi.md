@@ -18,6 +18,12 @@ limitations under the License.
 ![NVIDIA NeMo Agent Toolkit](https://media.githubusercontent.com/media/NVIDIA/NeMo-Agent-Toolkit/refs/heads/main/docs/source/_static/banner.png "NeMo Agent Toolkit banner image")
 
 # NVIDIA NeMo Agent Toolkit Subpackage
+
+> **End-of-Life Notice**
+>
+> NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+> See the [Migration Guide](https://docs.nvidia.com/nemo/agent-toolkit/latest/resources/migration-guide.html#nemo-agent-toolkit-deprecation) for alternatives.
+
 This is a subpackage for Semantic-Kernel integration in NeMo Agent Toolkit.
 
 For more information about the NVIDIA NeMo Agent Toolkit, please visit the [NeMo Agent Toolkit GitHub Repo](https://github.com/NVIDIA/NeMo-Agent-Toolkit).

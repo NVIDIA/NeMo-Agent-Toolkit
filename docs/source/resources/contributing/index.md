@@ -17,24 +17,16 @@
 
 # Contributing to NVIDIA NeMo Agent Toolkit
 
-Contributions to NeMo Agent Toolkit fall into the following three categories.
+:::{warning}
 
-* To report a bug, request a new feature, or report a problem with
-   documentation, file a [bug](https://github.com/NVIDIA/NeMo-Agent-Toolkit/issues/new/choose)
-    describing in detail the problem or new feature. The NeMo Agent Toolkit team evaluates
-    and triages bugs and schedules them for a release. If you believe the
-    bug needs priority attention, comment on the bug to notify the
-    team.
-* To propose and implement a new Feature, file a new feature request
-    [issue](https://github.com/NVIDIA/NeMo-Agent-Toolkit/issues/new/choose). Describe the
-    intended feature and discuss the design and implementation with the team and
-    community. Once the team agrees that the plan is good, go ahead and
-    implement it, using the [code contributions](#code-contributions) guide below.
-* To implement a feature or bug-fix for an existing outstanding issue,
-    follow the [code contributions](#code-contributions) guide below. If you
-    need more context on a particular issue, ask in a comment.
+**End-of-Life Notice**
 
-As contributors and maintainers of NeMo Agent Toolkit, you are expected to abide by the NeMo Agent Toolkit code of conduct. More information can be found at: [Contributor Code of Conduct](./code-of-conduct.md).
+NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+See the [Migration Guide](../migration-guide.md#nemo-agent-toolkit-deprecation) for alternatives.
+
+:::
+
+The development setup and historical contribution guidelines are provided for reference.
 
 ## Set Up Your Development Environment
 ### Prerequisites
@@ -130,43 +122,9 @@ Due to maintaining separate packages, some of which conflict with one another, t
 
 ## Code contributions
 
-Please ensure that all new contributions adhere to the latest version notes within the [Migration Guide](../migration-guide.md).
-
-### Example Workflow Contributions
-We welcome contributions of new example workflows in this repository and in the [NeMo-Agent-Toolkit-Examples](https://github.com/NVIDIA/NeMo-Agent-Toolkit-Examples) repository. The difference is that examples in this repository are maintained, tested, and updated with each release of the NeMo Agent Toolkit. These examples have high quality standards and demonstrate a capability of the NeMo Agent Toolkit, while examples in the NeMo-Agent-Toolkit-Examples repository are community contributed and are tied to a specific version of the NeMo Agent Toolkit, and do not need to demonstrate a specific capability of the library.
-
-### Your first issue
-
-1. Find an issue to work on. The best way is to search for issues with the [good first issue](https://github.com/NVIDIA/NeMo-Agent-Toolkit/issues) label.
-1. Make sure that you can contribute your work to open source (no license and/or patent conflict is introduced by your code). You will need to [`sign`](#signing-your-work) your commit.
-1. Comment on the issue stating that you are going to work on it.
-1. [Fork the NeMo Agent Toolkit repository](https://github.com/NVIDIA/NeMo-Agent-Toolkit/fork)
-1. Code!
-    - Make sure to update existing unit tests!
-    - Ensure the [license headers are set properly](./licensing.md).
-1. Verify your changes:
-    * Run the style and lint checks, from the root of the repository run:
-        ```bash
-        ./ci/scripts/checks.sh
-        ```
-    * Run all unittests and verify that they are passing, from the root of the repository run:
-        ```bash
-        pytest
-        ```
-      If you added an integration test, or changed code that is covered by an integration test, you will need to run the integration tests. Refer to the [Running Tests](./testing/running-tests.md) guide for more information on running integration tests, along with the [Writing Integration Tests](./testing/running-tests.md#writing-integration-tests) section.
-    * Optionally [run the entire CI pipeline locally](./testing/running-ci-locally.md) with the `./ci/scripts/run_ci_local.sh all` command. This is useful if CI is failing in GitHub Actions and you want to debug the issue locally.
-1. When done, [create your pull request](https://github.com/NVIDIA/NeMo-Agent-Toolkit/compare). Select `develop` as the `Target branch` of your pull request.
-    - Ensure the body of the pull request references the issue you are working on in the form of `Closes #<issue number>`.
-1. Wait for other developers to review your code and update code as needed.
-1. Once reviewed and approved, a NeMo Agent Toolkit developer will merge your pull request.
-
-Remember, if you are unsure about anything, don't hesitate to comment on issues and ask for clarifications!
-
 ### Signing Your Work
 
-* We require that all contributors "sign-off" on their commits. This certifies that the contribution is your original work, or you have rights to submit it under the same license, or a compatible license.
-
-  * Any contribution which contains commits that are not Signed-Off will not be accepted.
+* The project required a sign-off on every contribution. A sign-off certifies that the contribution is your original work or that you have the right to submit it under the same or a compatible license.
 
 * To sign off on a commit you simply use the `--signoff` (or `-s`) option when committing your changes:
   ```bash
@@ -215,16 +173,6 @@ Remember, if you are unsure about anything, don't hesitate to comment on issues 
       maintained indefinitely and may be redistributed consistent with
       this project or the open source license(s) involved.
   ```
-
-### Seasoned developers
-
-Once you have gotten your feet wet and are more comfortable with the code, you can review the prioritized issues for our next release in our [issue tracker](https://github.com/NVIDIA/NeMo-Agent-Toolkit/issues).
-
-:::{tip}
-Always review the release board with the highest number for issues to work on. This is where NeMo Agent Toolkit developers also focus their efforts.
-:::
-
-Review the unassigned issues and choose an issue that you are comfortable contributing. Ensure you comment on the issue before you begin to inform others that you are working on it. If you have questions about implementing the issue, comment your questions in the issue instead of the PR.
 
 ## Developing with NeMo Agent Toolkit
 

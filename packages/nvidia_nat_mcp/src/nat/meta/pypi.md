@@ -19,6 +19,12 @@ limitations under the License.
 
 
 # NVIDIA NeMo Agent Toolkit MCP Subpackage
+
+> **End-of-Life Notice**
+>
+> NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+> See the [Migration Guide](https://docs.nvidia.com/nemo/agent-toolkit/latest/resources/migration-guide.html#nemo-agent-toolkit-deprecation) for alternatives.
+
 Subpackage for MCP integration in NeMo Agent Toolkit.
 
 This package provides MCP (Model Context Protocol) functionality, allowing NeMo Agent Toolkit workflows to connect to external MCP servers and use their tools as functions.

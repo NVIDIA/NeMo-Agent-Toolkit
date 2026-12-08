@@ -14,11 +14,14 @@
 # limitations under the License.
 
 import asyncio
+import json
 import time
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
+import httpx
 import pytest
 from pydantic import SecretStr
 
@@ -53,6 +56,7 @@ def mock_config_with_credentials() -> MCPOAuth2ProviderConfig:
     return MCPOAuth2ProviderConfig(
         server_url="https://example.com/mcp",  # type: ignore
         redirect_uri="https://example.com/callback",  # type: ignore
+        expected_issuer="https://auth.example.com",
         client_id="test_client_id",
         client_secret="test_client_secret",
         client_name="Test Client",
@@ -87,11 +91,43 @@ def mock_credentials() -> OAuth2Credentials:
 class TestMCPOAuth2ProviderConfig:
     """Test MCP OAuth2 provider config validation."""
 
+    def test_manual_registration_preserves_configured_issuer(self):
+        issuer = "https://auth.example.com"
+        config = MCPOAuth2ProviderConfig.model_validate({
+            "server_url": "https://example.com/mcp",
+            "redirect_uri": "https://example.com/callback",
+            "client_id": "public_client_id",
+            "expected_issuer": issuer,
+        })
+
+        assert config.expected_issuer == issuer
+
+    @pytest.mark.parametrize("secret", [None, "test_secret"])
+    def test_manual_registration_requires_issuer(self, mock_config, secret):
+        with pytest.raises(ValueError, match="expected_issuer is required"):
+            MCPOAuth2ProviderConfig.model_validate({
+                **mock_config.model_dump(),
+                "client_id": "registered",
+                "client_secret": secret,
+            })
+
+    @pytest.mark.parametrize("issuer",
+                             [
+                                 "http://auth.example.com",
+                                 "https://user@auth.example.com",
+                                 "https://auth.example.com/realm?",
+                                 "https://auth.example.com/#fragment",
+                             ])
+    def test_validate_expected_issuer_url(self, mock_config, issuer):
+        with pytest.raises(ValueError, match="expected_issuer"):
+            MCPOAuth2ProviderConfig.model_validate({**mock_config.model_dump(), "expected_issuer": issuer})
+
     def test_validate_allows_public_client_without_secret(self):
         """Manual mode should allow a pre-registered public client without client_secret."""
         config = MCPOAuth2ProviderConfig(
             server_url="https://example.com/mcp",  # type: ignore
             redirect_uri="https://example.com/callback",  # type: ignore
+            expected_issuer="https://auth.example.com",
             client_id="public_client_id",
             enable_dynamic_registration=False,
         )
@@ -115,6 +151,77 @@ class TestMCPOAuth2ProviderConfig:
 
 class TestDiscoverOAuth2Endpoints:
     """Test the DiscoverOAuth2Endpoints class."""
+
+    @pytest.mark.parametrize("servers", [[], ["https://auth.example.com/"]])
+    async def test_manual_resource_metadata_requires_configured_issuer(self, mock_config_with_credentials, servers):
+        discoverer = DiscoverOAuth2Endpoints(mock_config_with_credentials)
+        url = "https://example.com/.well-known/oauth-protected-resource"
+        resource = {"resource": "https://example.com/mcp", "authorization_servers": servers}
+        with patch("httpx.AsyncClient") as client:
+            client.return_value.__aenter__.return_value.get.return_value = httpx.Response(200,
+                                                                                          json=resource,
+                                                                                          request=httpx.Request(
+                                                                                              "GET", url))
+            with pytest.raises(ValueError, match="expected_issuer"):
+                await discoverer._fetch_pr_issuer(url)
+
+    async def test_manual_discovery_selects_configured_issuer(self, mock_config_with_credentials):
+        issuer = mock_config_with_credentials.expected_issuer
+        discoverer = DiscoverOAuth2Endpoints(mock_config_with_credentials)
+        resource = {"resource": "https://example.com/mcp", "authorization_servers": ["https://example.org", issuer]}
+        metadata = {
+            "issuer": issuer,
+            "authorization_endpoint": f"{issuer}/authorize",
+            "token_endpoint": f"{issuer}/token",
+        }
+
+        with patch("httpx.AsyncClient") as client:
+            get = client.return_value.__aenter__.return_value.get
+            get.side_effect = [
+                httpx.Response(200, json=resource, request=httpx.Request("GET", "https://example.com")),
+                httpx.Response(200, json=metadata),
+            ]
+            endpoints, changed = await discoverer.discover()
+
+        assert changed
+        assert str(endpoints.authorization_url) == metadata["authorization_endpoint"]
+        assert get.await_args.args[0] == f"{issuer}/.well-known/oauth-authorization-server"
+        assert get.await_args.kwargs["follow_redirects"] is False
+
+    @pytest.mark.parametrize("issuer_fields", [{}, {"issuer": "https://auth.example.com/"}])
+    def test_manual_metadata_requires_exact_issuer(self, mock_config_with_credentials, issuer_fields):
+        discoverer = DiscoverOAuth2Endpoints(mock_config_with_credentials)
+        document = {
+            **issuer_fields,
+            "authorization_endpoint": "https://auth.example.com/authorize",
+            "token_endpoint": "https://auth.example.com/token",
+        }
+        with pytest.raises(ValueError, match="issuer"):
+            discoverer._parse_authorization_metadata(json.dumps(document).encode())
+
+    @pytest.mark.parametrize(("pinned", "endpoint", "allowed"),
+                             [
+                                 (True, "https://tokens.example/token", True),
+                                 (True, "http://localhost:8080/token", True),
+                                 (True, "http://127.0.0.2/token", True),
+                                 (True, "http://[::1]:8080/token", True),
+                                 (True, "http://tokens.example/token", False),
+                                 (True, "http://localhost.example/token", False),
+                                 (False, "http://tokens.example/token", True),
+                             ])
+    def test_token_endpoint_transport(self, mock_config, mock_config_with_credentials, pinned, endpoint, allowed):
+        config = mock_config_with_credentials if pinned else mock_config
+        discoverer = DiscoverOAuth2Endpoints(config)
+        body = json.dumps({
+            "issuer": "https://auth.example.com",
+            "authorization_endpoint": "https://auth.example.com/authorize",
+            "token_endpoint": endpoint,
+        }).encode()
+        if allowed:
+            assert str(discoverer._parse_authorization_metadata(body).token_endpoint) == endpoint
+        else:
+            with pytest.raises(ValueError, match="token_endpoint"):
+                discoverer._parse_authorization_metadata(body)
 
     async def test_discover_cached_endpoints(self, mock_config):
         """Test that cached endpoints are returned for non-401 requests."""
@@ -169,7 +276,8 @@ class TestDiscoverOAuth2Endpoints:
         """Test discovery falls back to server base URL when no hint provided."""
         discoverer = DiscoverOAuth2Endpoints(mock_config)
 
-        with patch.object(discoverer, '_discover_via_issuer_or_base') as mock_discover:
+        with (patch.object(discoverer, "_fetch_pr_issuer", return_value=None),
+              patch.object(discoverer, "_discover_via_issuer_or_base") as mock_discover):
             mock_discover.return_value = OAuth2Endpoints(
                 authorization_url="https://auth.example.com/authorize",  # type: ignore
                 token_url="https://auth.example.com/token",  # type: ignore
@@ -216,6 +324,18 @@ class TestDiscoverOAuth2Endpoints:
         base_url = discoverer._authorization_base_url()
         assert base_url == "https://example.com"
 
+    def test_discovery_fallback_preserves_issuer_authority(self, mock_config):
+        discoverer = DiscoverOAuth2Endpoints(mock_config)
+        issuer = "https://localhost:8443//localhost/tenant/"
+        urls = discoverer._build_path_aware_discovery_urls(issuer)
+
+        origin = urlsplit(issuer)
+        for url in urls:
+            parsed = urlsplit(url)
+            assert (parsed.scheme, parsed.netloc) == (origin.scheme, origin.netloc)
+        assert urls[1] == "https://localhost:8443//localhost/tenant/.well-known/oauth-authorization-server"
+        assert urls[4] == "https://localhost:8443//localhost/tenant/.well-known/openid-configuration"
+
     def test_build_path_aware_discovery_urls(self, mock_config):
         """Test building path-aware discovery URLs."""
         discoverer = DiscoverOAuth2Endpoints(mock_config)
@@ -223,7 +343,7 @@ class TestDiscoverOAuth2Endpoints:
         # Test with path
         urls = discoverer._build_path_aware_discovery_urls("https://auth.example.com/api/v1")
         expected = [
-            "https://auth.example.com/.well-known/oauth-protected-resource/api/v1",
+            "https://auth.example.com/.well-known/oauth-authorization-server/api/v1",
             "https://auth.example.com/api/v1/.well-known/oauth-authorization-server",
             "https://auth.example.com/.well-known/oauth-authorization-server",
             "https://auth.example.com/.well-known/openid-configuration/api/v1",
@@ -326,6 +446,59 @@ class TestDynamicClientRegistration:
 class TestMCPOAuth2Provider:
     """Test the MCPOAuth2Provider class."""
 
+    async def test_manual_rediscovery_failure_clears_cached_registration(self,
+                                                                         mock_config_with_credentials,
+                                                                         mock_endpoints,
+                                                                         mock_credentials):
+        provider = MCPOAuth2Provider(mock_config_with_credentials)
+        provider._cached_endpoints = mock_endpoints
+        provider._cached_credentials = mock_credentials
+        provider._auth_code_provider = AsyncMock()
+        with patch.object(provider._discoverer, "discover", side_effect=httpx.ReadTimeout("metadata timeout")):
+            with pytest.raises(httpx.ReadTimeout):
+                await provider._discover_and_register()
+
+        assert provider._cached_endpoints is None
+        assert provider._cached_credentials is None
+        assert provider._auth_code_provider is None
+
+    @pytest.mark.parametrize("pinned", [True, False], ids=["manual", "dynamic"])
+    async def test_cancelled_discovery(self, mock_config, mock_config_with_credentials, mock_endpoints, pinned):
+        config = mock_config_with_credentials if pinned else mock_config
+        provider = MCPOAuth2Provider(config)
+        provider._cached_endpoints = provider._discoverer._cached_endpoints = mock_endpoints
+        provider._discoverer._resource_from_metadata = str(config.server_url)
+        provider._cached_credentials = OAuth2Credentials(client_id="test-client")
+        provider._credentials_cache_time = time.monotonic()
+        provider._auth_code_provider = MagicMock()
+        started = asyncio.Event()
+
+        async def wait_for_metadata(**kwargs):
+            started.set()
+            await asyncio.Future()
+
+        response = httpx.Response(401)
+        with patch.object(provider._discoverer, "discover", side_effect=wait_for_metadata):
+            task = asyncio.create_task(provider.authenticate(user_id="test_user", response=response))
+            try:
+                await asyncio.wait_for(started.wait(), timeout=5)
+                assert provider._discover_register_lock.locked()
+            finally:
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+
+        assert not provider._discover_register_lock.locked()
+        cached = {
+            "endpoints": provider._cached_endpoints,
+            "discovery_endpoints": provider._discoverer._cached_endpoints,
+            "resource": provider._discoverer._resource_from_metadata,
+            "credentials": provider._cached_credentials,
+            "timestamp": provider._credentials_cache_time,
+            "flow_provider": provider._auth_code_provider,
+        }
+        assert {key: value is None for key, value in cached.items()} == dict.fromkeys(cached, pinned)
+
     async def test_authenticate_requires_user_id_raises(self, mock_config):
         """authenticate must be called with user_id; otherwise it raises."""
         provider = MCPOAuth2Provider(mock_config)
@@ -406,6 +579,7 @@ class TestMCPOAuth2Provider:
         config = MCPOAuth2ProviderConfig(
             server_url="https://example.com/mcp",  # type: ignore
             redirect_uri="https://example.com/callback",  # type: ignore
+            expected_issuer="https://auth.example.com",
             client_id="test_client_id",
             client_secret="test_client_secret",
             enable_dynamic_registration=False,
@@ -523,6 +697,7 @@ class TestMCPOAuth2Provider:
             assert str(endpoints.authorization_url) == "https://auth.example.com/authorize"
             assert str(endpoints.token_url) == "https://auth.example.com/token"
             assert str(endpoints.registration_url) == "https://auth.example.com/register"
+            assert endpoints.issuer == "https://auth.example.com"
 
     async def test_discover_via_issuer_or_base_no_authorization_endpoint(self, mock_config):
         """Test discovery with missing authorization endpoint."""
@@ -656,9 +831,12 @@ class TestMCPOAuth2Provider:
 
     async def test_discover_and_register_with_manual_credentials(self, mock_config):
         """Test discover and register with manual credentials."""
-        config = mock_config.model_copy(update={
-            'client_id': 'manual_client_id', 'client_secret': SecretStr('manual_client_secret')
-        })
+        config = mock_config.model_copy(
+            update={
+                'client_id': 'manual_client_id',
+                'client_secret': SecretStr('manual_client_secret'),
+                'expected_issuer': 'https://auth.example.com'
+            })
         provider = MCPOAuth2Provider(config)
 
         with patch.object(provider._discoverer, 'discover') as mock_discover:
@@ -785,7 +963,7 @@ class TestMCPOAuth2Provider:
         assert scopes == ['config_scope']  # Config should take precedence
 
     @pytest.mark.parametrize("oauth_client_ttl", [0.01, 0.0], ids=["0.01", "disabled"])
-    async def test_oauth_client_ttl(self, mock_endpoints, oauth_client_ttl):
+    async def test_oauth_client_ttl(self, mock_endpoints, oauth_client_ttl, monkeypatch):
         """Test that expired oauth_client_ttl causes re-registration with a new client_id."""
         config = MCPOAuth2ProviderConfig(
             server_url="https://example.com/mcp",  # type: ignore
@@ -795,6 +973,9 @@ class TestMCPOAuth2Provider:
         )
         provider = MCPOAuth2Provider(config)
 
+        clock = MagicMock()
+        clock.monotonic.return_value = 100.0
+        monkeypatch.setattr("nat.plugins.mcp.auth.auth_provider.time", clock)
         first_credentials = OAuth2Credentials(client_id="first_client_id", client_secret="secret")
         second_credentials = OAuth2Credentials(client_id="second_client_id", client_secret="secret")
 
@@ -810,8 +991,7 @@ class TestMCPOAuth2Provider:
                 assert provider._auth_code_provider is None  # not built yet
                 first_cache_time = provider._credentials_cache_time
 
-                # Wait for TTL to expire
-                await asyncio.sleep(oauth_client_ttl)
+                clock.monotonic.return_value += 1
 
                 mock_register.return_value = second_credentials
                 await provider._discover_and_register()
@@ -851,7 +1031,7 @@ class TestMCPOAuth2Provider:
                 mock_register.return_value = second_credentials
                 await provider._discover_and_register()
 
-                # Credentials should be unchanged — no re-registration occurred
+                # Credentials should be unchanged â€” no re-registration occurred
                 assert provider._cached_credentials.client_id == "first_client_id"
                 assert provider._credentials_cache_time == first_cache_time
                 assert mock_register.call_count == 1
@@ -864,20 +1044,22 @@ class TestMCPOAuth2Provider:
         config = MCPOAuth2ProviderConfig(
             server_url="https://example.com/mcp",  # type: ignore
             redirect_uri="https://example.com/callback",  # type: ignore
+            expected_issuer="https://auth.example.com",
             client_id="test_client",
             enable_dynamic_registration=False)
         provider = MCPOAuth2Provider(config)
         provider._cached_endpoints = mock_endpoints
         provider._cached_credentials = mock_credentials
         provider._credentials_cache_time = time.monotonic()
-        provider._discoverer._resource_from_metadata = "https://metadata.example.com"
+        mock_endpoints.resource = "https://metadata.example.com"
 
         with patch("nat.authentication.oauth2.oauth2_auth_code_flow_provider.OAuth2AuthCodeFlowProvider") as mock_cls:
             mock_instance = AsyncMock()
             mock_instance.authenticate.return_value = AuthResult(credentials=[], token_expires_at=None, raw={})
+            mock_instance._set_custom_auth_callback = MagicMock()
             mock_cls.return_value = mock_instance
 
-            await provider._nat_oauth2_authenticate(user_id="test_user")
+            await provider.authenticate(user_id="test_user")
 
             built_config = mock_cls.call_args[0][0]
             assert built_config.authorization_kwargs["resource"] == "https://metadata.example.com"

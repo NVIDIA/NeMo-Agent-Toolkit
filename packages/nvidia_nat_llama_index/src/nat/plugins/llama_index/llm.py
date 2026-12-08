@@ -41,6 +41,17 @@ from nat.utils.type_utils import override
 ModelType = TypeVar("ModelType")
 
 
+def _sampling_to_additional_kwargs(config_dict: dict) -> None:
+    """Move the sampling options LlamaIndex has no constructor argument for into ``additional_kwargs``.
+
+    The LlamaIndex OpenAI, Azure OpenAI, NVIDIA and LiteLLM wrappers silently drop unknown keyword arguments,
+    so ``top_p`` and ``seed`` only reach the provider request when they are part of ``additional_kwargs``.
+    """
+    sampling = {key: config_dict.pop(key) for key in ("top_p", "seed") if key in config_dict}
+    if sampling:
+        config_dict["additional_kwargs"] = {**config_dict.get("additional_kwargs", {}), **sampling}
+
+
 def _patch_llm_based_on_config(client: ModelType, llm_config: LLMBaseConfig) -> ModelType:
 
     from llama_index.core.base.llms.types import ChatMessage
@@ -60,9 +71,10 @@ def _patch_llm_based_on_config(client: ModelType, llm_config: LLMBaseConfig) -> 
                 messages.insert(0, ChatMessage(role="system", content=self.system_prompt))
             return FunctionArgumentWrapper(messages, *args, **kwargs)
 
-    if isinstance(llm_config, RetryMixin):
+    if isinstance(llm_config, RetryMixin) and llm_config.do_auto_retry:
         client = patch_with_retry(client,
                                   retries=llm_config.num_retries,
+                                  max_wait=llm_config.retry_max_wait,
                                   retry_codes=llm_config.retry_on_status_codes,
                                   retry_on_messages=llm_config.retry_on_errors)
 
@@ -90,10 +102,49 @@ async def aws_bedrock_llama_index(llm_config: AWSBedrockModelConfig, _builder: B
     validate_no_responses_api(llm_config, LLMFrameworkEnum.LLAMA_INDEX)
 
     # LlamaIndex uses context_size instead of max_tokens
-    llm = Bedrock(**llm_config.model_dump(exclude={"api_type", "thinking", "top_p", "type", "verify_ssl"},
-                                          by_alias=True,
-                                          exclude_none=True,
-                                          exclude_unset=True))
+    config_dict = llm_config.model_dump(
+        exclude={
+            "api_type",
+            "base_url",
+            "credentials_profile_name",
+            "region_name",
+            "thinking",
+            "top_p",
+            "type",
+            "verify_ssl"
+        },
+        by_alias=True,
+        exclude_none=True,
+        exclude_unset=True,
+    )
+    # The "None" string default means no region, so boto3 falls back to the AWS configuration.
+    if llm_config.region_name not in (None, "None"):
+        config_dict["region_name"] = llm_config.region_name
+
+    # LlamaIndex names the AWS profile `profile_name` and silently drops unknown keyword arguments.
+    if llm_config.credentials_profile_name is not None:
+        config_dict["profile_name"] = llm_config.credentials_profile_name
+
+    # LlamaIndex's Bedrock wrapper has no endpoint argument and drops unknown keyword arguments, so a custom
+    # endpoint can only be honored by handing it a boto3 client that targets that endpoint.
+    if llm_config.base_url is not None:
+        import boto3
+        from botocore.config import Config
+
+        session = boto3.Session(profile_name=config_dict.get("profile_name"),
+                                region_name=config_dict.get("region_name"))
+        # Same retry and timeout defaults LlamaIndex applies when it creates the client itself.
+        client_config = Config(retries={
+            "max_attempts": 10, "mode": "standard"
+        },
+                               connect_timeout=60.0,
+                               read_timeout=60.0,
+                               user_agent_extra="x-client-framework:llama_index")
+        config_dict["client"] = session.client("bedrock-runtime",
+                                               endpoint_url=llm_config.base_url,
+                                               config=client_config)
+
+    llm = Bedrock(**config_dict)
 
     yield _patch_llm_based_on_config(llm, llm_config)
 
@@ -112,6 +163,7 @@ async def azure_openai_llama_index(llm_config: AzureOpenAIModelConfig, _builder:
         exclude_unset=True)
     if llm_config.request_timeout is not None:
         config_dict["timeout"] = llm_config.request_timeout
+    _sampling_to_additional_kwargs(config_dict)
 
     async with http_clients(llm_config) as http_clients_dict:
         config_dict.update(http_clients_dict)
@@ -141,6 +193,7 @@ async def nim_llama_index(llm_config: NIMModelConfig, _builder: Builder):
         exclude_none=True,
         exclude_unset=True,
     )
+    _sampling_to_additional_kwargs(config_dict)
 
     async with http_clients(llm_config) as http_clients_dict:
         config_dict.update(http_clients_dict)
@@ -175,6 +228,7 @@ async def openai_llama_index(llm_config: OpenAIModelConfig, _builder: Builder):
         if llm_config.api_type == APITypeEnum.RESPONSES:
             llm = OpenAIResponses(**config_dict)
         else:
+            _sampling_to_additional_kwargs(config_dict)
             llm = OpenAI(**config_dict)
 
         yield _patch_llm_based_on_config(llm, llm_config)
@@ -190,10 +244,12 @@ async def litellm_llama_index(llm_config: LiteLlmModelConfig, _builder: Builder)
     _handle_litellm_verify_ssl(llm_config)
     validate_no_responses_api(llm_config, LLMFrameworkEnum.LLAMA_INDEX)
 
-    llm = LiteLLM(
-        **llm_config.model_dump(exclude={"api_type", "thinking", "type", "verify_ssl"},
-                                by_alias=True,
-                                exclude_none=True,
-                                exclude_unset=True), )
+    config_dict = llm_config.model_dump(exclude={"api_type", "thinking", "type", "verify_ssl"},
+                                        by_alias=True,
+                                        exclude_none=True,
+                                        exclude_unset=True)
+    _sampling_to_additional_kwargs(config_dict)
+
+    llm = LiteLLM(**config_dict)
 
     yield _patch_llm_based_on_config(llm, llm_config)

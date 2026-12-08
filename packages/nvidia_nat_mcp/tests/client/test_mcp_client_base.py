@@ -26,7 +26,14 @@ import pytest
 import uvicorn
 from mcp.client.session import ClientSession
 from mcp.server.fastmcp.server import FastMCP
+from mcp.types import BlobResourceContents
+from mcp.types import CallToolResult
+from mcp.types import EmbeddedResource
+from mcp.types import ListToolsResult
+from mcp.types import PaginatedRequestParams
 from mcp.types import TextContent
+from mcp.types import TextResourceContents
+from mcp.types import Tool
 
 from nat.plugins.mcp.client.client_base import MCPBaseClient
 from nat.plugins.mcp.client.client_base import MCPSSEClient
@@ -209,7 +216,7 @@ class MockAsyncContextManager:
         if self.client.list_tools_side_effect:
             mock_session.list_tools.side_effect = self.client.list_tools_side_effect
         else:
-            mock_session.list_tools = AsyncMock()
+            mock_session.list_tools = AsyncMock(return_value=ListToolsResult(tools=[]))
 
         if self.client.call_tool_side_effect:
             mock_session.call_tool.side_effect = self.client.call_tool_side_effect
@@ -254,7 +261,7 @@ class TaskBoundAsyncContextManager:
             self.client.list_tools_call_count += 1
             if self.client.list_tools_call_count == 1:
                 raise ConnectionError("Connection lost")
-            return MagicMock(tools=[])
+            return ListToolsResult(tools=[])
 
         mock_session.list_tools.side_effect = mock_list_tools
         return mock_session
@@ -325,7 +332,7 @@ async def test_reconnect_success_after_failure():
         call_count += 1
         if call_count == 1:
             raise ConnectionError("First call fails")
-        return MagicMock(tools=[])
+        return ListToolsResult(tools=[])
 
     client.list_tools_side_effect = mock_list_tools
 
@@ -336,6 +343,31 @@ async def test_reconnect_success_after_failure():
 
         # Should have been called twice (fail, then succeed)
         assert call_count == 2
+
+
+async def test_get_tools_follows_pagination_cursor():
+    """get_tools should keep requesting pages until the server stops returning a nextCursor."""
+    client = MockMCPClient(transport="streamable-http", reconnect_enabled=False)
+
+    pages = {
+        None: ListToolsResult(tools=[Tool(name="tool_a", inputSchema={"type": "object"})], nextCursor="page-2"),
+        "page-2": ListToolsResult(tools=[Tool(name="tool_b", inputSchema={"type": "object"})], nextCursor="page-3"),
+        "page-3": ListToolsResult(tools=[Tool(name="tool_c", inputSchema={"type": "object"})]),
+    }
+    requested_cursors = []
+
+    async def paginated_list_tools(params: PaginatedRequestParams | None = None):
+        cursor = params.cursor if params else None
+        requested_cursors.append(cursor)
+        return pages[cursor]
+
+    client.list_tools_side_effect = paginated_list_tools
+
+    async with client:
+        tools = await client.get_tools()
+
+    assert set(tools) == {"tool_a", "tool_b", "tool_c"}
+    assert requested_cursors == [None, "page-2", "page-3"]
 
 
 async def test_reconnect_exits_transport_stack_in_lifecycle_task():
@@ -413,7 +445,7 @@ async def test_reconnect_backoff_timing():
         call_count += 1
         if call_count == 1:
             raise ConnectionError("Trigger reconnect")
-        return MagicMock(tools=[])
+        return ListToolsResult(tools=[])
 
     client.list_tools_side_effect = mock_list_tools
 
@@ -665,7 +697,7 @@ class TransportChildFailureMockClient(MCPBaseClient):
         async with anyio.create_task_group() as tg:
             tg.start_soon(self._background_child)
             session = AsyncMock(spec=ClientSession)
-            session.list_tools = AsyncMock(return_value=MagicMock(tools=[]))
+            session.list_tools = AsyncMock(return_value=ListToolsResult(tools=[]))
             yield session
 
 
@@ -729,7 +761,7 @@ class HangingConnectMockClient(MCPBaseClient):
             self.connect_started.set()
             await asyncio.Event().wait()  # park until cancelled
         session = AsyncMock(spec=ClientSession)
-        session.list_tools = AsyncMock(return_value=MagicMock(tools=[]))
+        session.list_tools = AsyncMock(return_value=ListToolsResult(tools=[]))
         yield session
 
 
@@ -842,6 +874,48 @@ class TestMCPToolClient:
         # Should raise RuntimeError when parent_client is None
         with pytest.raises(RuntimeError, match="MCPToolClient initialized without a parent client"):
             MCPToolClient(session=mock_session, parent_client=None, tool_name="test_tool", tool_description="Test tool")
+
+    @staticmethod
+    def _tool_returning(result: CallToolResult):
+        from nat.plugins.mcp.client.client_base import MCPToolClient
+
+        mock_parent_client = MagicMock()
+        mock_parent_client.call_tool = AsyncMock(return_value=result)
+        return MCPToolClient(session=MagicMock(),
+                             parent_client=mock_parent_client,
+                             tool_name="get_file_contents",
+                             tool_description="Get the contents of a file")
+
+    async def test_acall_returns_the_text_of_embedded_text_resources(self):
+        """A file returned as an embedded text resource reaches the caller with the text blocks."""
+        tool_client = self._tool_returning(
+            CallToolResult(content=[
+                TextContent(type="text", text="successfully downloaded text file (SHA: 3f78685)"),
+                EmbeddedResource(type="resource",
+                                 resource=TextResourceContents(uri="repo://octo/demo/contents/README.md",
+                                                               mimeType="text/markdown",
+                                                               text="# Demo\n\nThe deploy key rotates every 30 days.")),
+            ]))
+
+        result = await tool_client.acall({"path": "README.md"})
+
+        assert result == ("successfully downloaded text file (SHA: 3f78685)\n"
+                          "# Demo\n\nThe deploy key rotates every 30 days."), "the file text must not be dropped"
+
+    async def test_acall_skips_embedded_binary_resources(self):
+        """A binary resource has no text to return, so only the text blocks are returned."""
+        tool_client = self._tool_returning(
+            CallToolResult(content=[
+                TextContent(type="text", text="successfully downloaded binary file (SHA: 3f78685)"),
+                EmbeddedResource(type="resource",
+                                 resource=BlobResourceContents(uri="repo://octo/demo/contents/logo.png",
+                                                               mimeType="image/png",
+                                                               blob="iVBORw0KGgo=")),
+            ]))
+
+        result = await tool_client.acall({"path": "logo.png"})
+
+        assert result == "successfully downloaded binary file (SHA: 3f78685)"
 
 
 class TestMCPStreamableHTTPClientSessionIdAndHeaders:

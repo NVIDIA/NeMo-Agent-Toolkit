@@ -12,10 +12,13 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import csv
 import json
+import logging
 import typing
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from unittest.mock import patch
 
 import pytest
@@ -24,11 +27,13 @@ from nat.builder.builder import Builder
 from nat.builder.function_info import FunctionInfo
 from nat.cli.register_workflow import register_function
 from nat.data_models.config import Config
+from nat.data_models.evaluate_runtime import EvaluationRunConfig
 from nat.data_models.function import FunctionBaseConfig
 from nat.data_models.optimizable import SearchSpace
 from nat.data_models.optimizer import OptimizerConfig
 from nat.data_models.optimizer import OptimizerMetric
 from nat.data_models.optimizer import OptimizerRunConfig
+from nat.plugins.config_optimizer import eval_runtime_loader
 from nat.plugins.config_optimizer.prompts.ga_prompt_optimizer import PromptOptimizerInputSchema
 from nat.plugins.config_optimizer.prompts.ga_prompt_optimizer import optimize_prompts
 
@@ -90,7 +95,7 @@ async def test_optimize_prompts_requires_eval_metrics(tmp_path: Path):
 
 
 class InitFunctionConfig(FunctionBaseConfig, name="ga_init_test"):
-    pass
+    prompt: str = "Base"
 
 
 class RecombineFunctionConfig(FunctionBaseConfig, name="ga_recombine_test"):
@@ -227,6 +232,186 @@ async def test_optimize_prompts_happy_path_without_recombine(tmp_path: Path):
     assert (optimizer_config.output_path / "optimized_prompts.json").exists()
     assert (optimizer_config.output_path / "ga_history_prompts.csv").exists()
     assert (optimizer_config.output_path / "optimized_prompts_gen1.json").exists()
+
+
+@pytest.mark.parametrize("latency", [2.0, 0.0])
+async def test_missing_objective_cannot_win(tmp_path: Path, latency: float, caplog: pytest.LogCaptureFixture):
+    await _register_prompt_optimizer_functions()
+    base = Config(functions={"init_fn": InitFunctionConfig()}, workflow=InitFunctionConfig())
+    cfg = _make_optimizer_config(tmp_path)
+    cfg.eval_metrics["time"] = OptimizerMetric(evaluator_name="Latency", direction="minimize")
+    cfg.multi_objective_combination_mode = "sum"
+    cfg.prompt.prompt_recombination_function = None
+    cfg.prompt.ga_population_size = cfg.prompt.ga_elitism = 2
+    cfg.prompt.ga_mutation_rate = 1.0
+    space = {"workflow.prompt": SearchSpace(is_prompt=True, prompt="Base", prompt_purpose="Greet")}
+    base_calls = 0
+
+    class EvalRun:
+
+        def __init__(self, config: EvaluationRunConfig):
+            self.prompt = config.config_file.workflow.prompt
+
+        async def run_and_evaluate(self) -> SimpleNamespace:
+            nonlocal base_calls
+            results = [("Accuracy", SimpleNamespace(average_score=0.0))]
+            # Only the original prompt has a latency measurement, and only on every other repetition.
+            if self.prompt == "Base":
+                base_calls += 1
+                if base_calls % 2:
+                    results.append(("Latency", SimpleNamespace(average_score=latency)))
+            return SimpleNamespace(evaluation_results=results)
+
+    with patch("nat.plugins.config_optimizer.prompts.ga_prompt_optimizer.load_evaluation_run", return_value=EvalRun):
+        await optimize_prompts(base_cfg=base,
+                               full_space=space,
+                               optimizer_config=cfg,
+                               opt_run_config=_make_run_config(base))
+
+    for filename in ("optimized_prompts.json", "optimized_prompts_gen1.json"):
+        assert json.loads((tmp_path / filename).read_text())["workflow.prompt"][0] == "Base"
+    with (tmp_path / "ga_history_prompts.csv").open(newline="") as history:
+        measured, missing = csv.DictReader(history)
+    assert float(measured["metric::Latency"]) == latency
+    assert missing["metric::Latency"] == missing["scalar_fitness"] == ""
+    assert float(missing["metric::Accuracy"]) == 0.0
+    assert any("Latency" in message and "trial 1" in message for message in caplog.messages)
+
+
+@pytest.mark.parametrize("complete_first_generation", [False, True], ids=["initial", "final"])
+async def test_generation_without_measured_objectives_cannot_save_a_winner(tmp_path: Path,
+                                                                           complete_first_generation: bool):
+    await _register_prompt_optimizer_functions()
+    base = Config(functions={"init_fn": InitFunctionConfig()}, workflow=InitFunctionConfig())
+    cfg = _make_optimizer_config(tmp_path)
+    cfg.prompt.prompt_recombination_function = None
+    cfg.prompt.ga_population_size = 2
+    cfg.reps_per_param_set = 1
+    space = {"workflow.prompt": SearchSpace(is_prompt=True, prompt="Base", prompt_purpose="Greet")}
+    scores = ([0.0, 1.0] if complete_first_generation else []) + [None, float("nan")]
+    outputs = [SimpleNamespace(evaluation_results=[("Accuracy", SimpleNamespace(average_score=s))]) for s in scores]
+    eval_run = SimpleNamespace(run_and_evaluate=AsyncMock(side_effect=outputs))
+    with patch("nat.plugins.config_optimizer.prompts.ga_prompt_optimizer.load_evaluation_run",
+               return_value=lambda config: eval_run), pytest.raises(ValueError, match="No prompt candidate.*Accuracy"):
+        await optimize_prompts(base_cfg=base,
+                               full_space=space,
+                               optimizer_config=cfg,
+                               opt_run_config=_make_run_config(base))
+
+    assert (tmp_path / "optimized_prompts_gen1.json").exists() == complete_first_generation
+    assert not (tmp_path / "optimized_prompts.json").exists()
+
+
+async def test_optimize_prompts_warns_when_an_evaluator_failed_on_items(tmp_path: Path, caplog):
+    """A judge failure scores 0.0 and lowers the candidate's metric; the run must say so instead of failing silently."""
+    from nat.plugins.eval.data_models.evaluator_io import EvalOutput
+    from nat.plugins.eval.data_models.evaluator_io import EvalOutputItem
+
+    await _register_prompt_optimizer_functions()
+    base_cfg = Config()
+    optimizer_config = _make_optimizer_config(tmp_path)
+    optimizer_config.prompt.prompt_recombination_function = None
+    optimizer_config.reps_per_param_set = 1
+    optimizer_config.prompt.ga_population_size = 2
+
+    full_space = {"p": SearchSpace(is_prompt=True, prompt="X", prompt_purpose="Y")}
+    run_cfg = _make_run_config(base_cfg)
+    base_cfg.functions = {"init_fn": InitFunctionConfig()}
+    base_cfg.workflow = InitFunctionConfig()
+
+    items = [EvalOutputItem(id=i, score=1.0, reasoning={}) for i in range(3)]
+    items.append(EvalOutputItem(id=3, score=0.0, reasoning={"error": "judge timed out"}, error="judge timed out"))
+    accuracy = EvalOutput(average_score=0.75, eval_output_items=items)
+
+    class _EvalRun:
+
+        def __init__(self, config: EvaluationRunConfig):
+            self.config = config
+
+        async def run_and_evaluate(self) -> SimpleNamespace:
+            return SimpleNamespace(evaluation_results=[("Accuracy", accuracy)])
+
+    with patch("nat.plugins.config_optimizer.prompts.ga_prompt_optimizer.load_evaluation_run",
+               return_value=_EvalRun), \
+         patch("nat.plugins.config_optimizer.prompts.ga_prompt_optimizer.apply_suggestions",
+               side_effect=lambda cfg, prompts: Config()), \
+         caplog.at_level(logging.WARNING, logger=eval_runtime_loader.__name__):
+
+        await optimize_prompts(base_cfg=base_cfg,
+                               full_space=full_space,
+                               optimizer_config=optimizer_config,
+                               opt_run_config=run_cfg)
+
+    warnings = [r.getMessage() for r in caplog.records if r.name == eval_runtime_loader.__name__]
+    # one generation of two candidates (trials 0-1) plus the two final offspring (trials 2-3), each warned once
+    assert sorted(warnings) == [
+        f"prompt candidate trial {trial}: evaluator 'Accuracy' failed on 1/4 items; "
+        "the failed items are counted in its average_score" for trial in range(4)
+    ]
+
+
+async def test_optimize_prompts_study_end_counts_the_final_population(tmp_path: Path):
+    """The final offspring are evaluated and numbered too, so `total_trials` must cover them and a final
+    offspring can be reported as the best trial."""
+    from nat.profiler.parameter_optimization.optimizer_callbacks import OptimizerCallbackManager
+    from nat.profiler.parameter_optimization.optimizer_callbacks import TrialResult
+
+    await _register_prompt_optimizer_functions()
+    base_cfg = Config()
+    optimizer_config = _make_optimizer_config(tmp_path)
+    optimizer_config.prompt.prompt_recombination_function = None
+    optimizer_config.reps_per_param_set = 1
+    optimizer_config.prompt.ga_population_size = 2
+    optimizer_config.prompt.ga_generations = 1
+
+    full_space = {"p": SearchSpace(is_prompt=True, prompt="X", prompt_purpose="Y")}
+    run_cfg = _make_run_config(base_cfg)
+    base_cfg.functions = {"init_fn": InitFunctionConfig()}
+    base_cfg.workflow = InitFunctionConfig()
+
+    # Later evaluations score higher, so the best individual comes from the final population.
+    scores = iter([0.1, 0.2, 0.8, 0.9])
+
+    class _EvalRun:
+
+        def __init__(self, config: EvaluationRunConfig):
+            self.config = config
+
+        async def run_and_evaluate(self) -> SimpleNamespace:
+            return SimpleNamespace(evaluation_results=[("Accuracy", SimpleNamespace(average_score=next(scores)))])
+
+    study_ends: list[tuple[TrialResult, int]] = []
+
+    class _Callback:
+
+        def pre_create_experiment(self, dataset_items: list) -> None:
+            pass
+
+        def on_trial_end(self, result: TrialResult) -> None:
+            pass
+
+        def on_study_end(self, *, best_trial: TrialResult, total_trials: int) -> None:
+            study_ends.append((best_trial, total_trials))
+
+    callback_manager = OptimizerCallbackManager()
+    callback_manager.register(_Callback())
+
+    with patch("nat.plugins.config_optimizer.prompts.ga_prompt_optimizer.load_evaluation_run",
+               return_value=_EvalRun), \
+         patch("nat.plugins.config_optimizer.prompts.ga_prompt_optimizer.apply_suggestions",
+               side_effect=lambda cfg, prompts: Config()):
+
+        await optimize_prompts(base_cfg=base_cfg,
+                               full_space=full_space,
+                               optimizer_config=optimizer_config,
+                               opt_run_config=run_cfg,
+                               callback_manager=callback_manager)
+
+    [(best_trial, total_trials)] = study_ends
+    # one generation of two plus the final population of two: trials 0-3
+    assert total_trials == 4
+    assert best_trial.trial_number in (2, 3)
+    assert best_trial.trial_number < total_trials
 
 
 async def test_optimize_prompts_with_oracle_feedback(tmp_path: Path):

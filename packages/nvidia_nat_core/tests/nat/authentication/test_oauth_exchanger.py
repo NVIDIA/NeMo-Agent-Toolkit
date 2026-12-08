@@ -157,7 +157,10 @@ async def test_authenticate_uses_resolved_context_identity(monkeypatch, cfg):
 # --------------------------------------------------------------------------- #
 # 4. Token refresh succeeds
 # --------------------------------------------------------------------------- #
-async def test_refresh_expired_token(monkeypatch, cfg):
+@pytest.mark.parametrize("resource", [None, "https://resource.example/mcp"])
+async def test_refresh_expired_token(monkeypatch, cfg, resource):
+    if resource is not None:
+        cfg.authorization_kwargs = {"resource": resource}
     future_ts = int((datetime.now(UTC) + timedelta(minutes=20)).timestamp())
 
     REF_TOKEN = "refTok"
@@ -175,7 +178,8 @@ async def test_refresh_expired_token(monkeypatch, cfg):
         def __exit__(self, *_):
             return False
 
-        def refresh_token(self, token_url, client_id, refresh_token):
+        def refresh_token(self, token_url, client_id, refresh_token, **kwargs):
+            assert kwargs == ({"resource": resource} if resource is not None else {})
             assert token_url == cfg.token_url
             assert refresh_token == REF_TOKEN
             assert client_id == cfg.client_id
@@ -207,6 +211,48 @@ async def test_refresh_expired_token(monkeypatch, cfg):
     cred = res.credentials[0]
     assert isinstance(cred, BearerTokenCred)
     assert cred.token.get_secret_value() == NEW_TOKEN
+
+
+async def test_refresh_passes_plain_client_secret(monkeypatch, cfg):
+    seen_kwargs: dict = {}
+
+    class _RecordingAuthlibClient:
+
+        def __init__(self, *_args, **kwargs):
+            seen_kwargs.update(kwargs)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def refresh_token(self, *_args, **_kwargs):
+            return {"access_token": "newTok"}
+
+    monkeypatch.setattr(
+        "nat.authentication.oauth2.oauth2_auth_code_flow_provider.AuthlibOAuth2Client",
+        _RecordingAuthlibClient,
+        raising=True,
+    )
+
+    async def fail_cb(*_a, **_kw):
+        raise RuntimeError("should not hit callback")
+
+    _patch_context(monkeypatch, fail_cb)
+
+    client = OAuth2AuthCodeFlowProvider(cfg)
+    await client._token_storage.store(
+        "carol",
+        AuthResult(
+            credentials=[BearerTokenCred(token="stale")],  # type: ignore[arg-type]
+            token_expires_at=datetime.now(UTC) - timedelta(seconds=1),
+            raw={"refresh_token": "refTok"},
+        ))
+
+    await client.authenticate("carol")
+
+    assert seen_kwargs["client_secret"] == "secret"
 
 
 # --------------------------------------------------------------------------- #

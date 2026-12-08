@@ -540,7 +540,7 @@ async def my_hitl_middleware(config: MyHITLConfig, builder: Builder):
 
 ### Guardrails Middleware
 
-The Guardrails middleware (`_type: guardrails`) hosts [NeMo Guardrails](https://github.com/NVIDIA/NeMo-Guardrails) as a policy engine at function input and output boundaries. It is provided by the `nvidia-nat-security` plugin; install it with `nvidia-nat-security[guardrails]`. Input rails run on `pre_invoke` (function arguments) and output rails run on `post_invoke` (function output). The middleware operates on strings only.
+The Guardrails middleware (`_type: guardrails`) hosts [NeMo Guardrails](https://github.com/NVIDIA-NeMo/Guardrails) as a policy engine at function input and output boundaries. It is provided by the `nvidia-nat-security` plugin; install it with `nvidia-nat-security[guardrails]`. Input rails run on `pre_invoke` (function arguments) and output rails run on `post_invoke` (function output). The middleware operates on strings only.
 
 #### Selecting what to guard
 
@@ -677,7 +677,9 @@ class ValidationMiddleware(FunctionMiddleware):
 
 ### Chaining Multiple Middleware
 
-Middleware execute in the order specified:
+When multiple dynamic middleware target a component method, they share a chain on each client instance. They execute in middleware construction order, which follows the top-level `middleware` configuration order. Unregistering one middleware removes only that middleware from the method's chain. Invalid final-middleware ordering raises `ValueError` during client retrieval.
+
+Middleware on workflow functions execute in the order specified in the function's `middleware` list:
 
 ```yaml
 middleware:
@@ -1001,10 +1003,12 @@ if registered:
 all_keys = middleware.get_registered_keys()
 ```
 
+Each client instance has its own component-method registration. The first client uses a key such as `my_llm.invoke`; later clients with the same component name use keys that also include the component group and instance identity. Retrieve these keys with `get_registered_keys()` rather than constructing them. Unregistering one client method leaves other clients intercepted.
+
 ### Behavior
 
 - **Workflow Functions**: Removes the `DynamicFunctionMiddleware` from the function's middleware chain
-- **Component Methods**: Restores the original unwrapped method on the component instance
+- **Component Methods**: Removes this middleware from the method's chain while preserving other middleware. Restores the original unwrapped method when the last middleware is removed.
 
 ### Registered Callable Models
 
@@ -1040,6 +1044,31 @@ Solution: Ensure the register module is imported. NeMo Agent Toolkit automatical
 - Use exact matching (threshold=1.0) for caching
 - Reduce logging verbosity
 - Consider async operations
+
+## Middleware Telemetry
+
+Each enabled function middleware emits paired `SPAN_START` and `SPAN_END`
+intermediate steps named after its class. The span surrounds the middleware's
+invocation, including downstream middleware and the function it delegates to;
+its duration is inclusive rather than a measurement of exclusive middleware
+overhead. Disabled middleware emits no steps.
+
+NeMo Guardrails additionally emits `GUARDRAIL_START` and `GUARDRAIL_END` for each
+input or output policy evaluation. Live output-rail streaming uses one
+`guardrails.output.stream` span for the stream lifetime. Intermediate-step and
+span exporters receive the same paired events on normal completion, refusal,
+exceptions, and stream closure. Buffered streaming records its final output;
+generic streaming records the last emitted chunk without accumulating the stream.
+
+NeMo Guardrails middleware also attaches the existing LangChain profiler to native
+rail models and rail models bound from NeMo Agent Toolkit. Their LLM spans include
+model names, prompts, responses, and provider-reported token usage for ordinary and
+live streaming calls. Existing model callbacks are preserved, and an active
+workflow profiler takes precedence to avoid duplicate LLM spans. Providers that do
+not report token usage retain zero counts; the middleware does not estimate tokens.
+
+Middleware inputs and outputs follow the configured telemetry exporters' existing
+payload and redaction rules.
 
 ## API Reference
 

@@ -100,8 +100,11 @@ class SearchSpace(BaseModel, Generic[T]):
                              "Use the genetic algorithm implementation instead.")
         if self.values is not None:
             return trial.suggest_categorical(name, self.values)
-        if isinstance(self.low, int):
-            return trial.suggest_int(name, self.low, cast(int, self.high), log=self.log, step=self.step)
+        # Use an integer range only if low, high, and step (when given) are all integral
+        if (isinstance(self.low, int) and isinstance(self.high, int)
+                and (self.step is None or float(self.step).is_integer())):
+            step = int(self.step) if self.step is not None else 1
+            return trial.suggest_int(name, self.low, self.high, log=self.log, step=step)
         return trial.suggest_float(name, cast(float, self.low), cast(float, self.high), log=self.log, step=self.step)
 
     def to_grid_values(self) -> list[Any]:
@@ -160,13 +163,13 @@ class SearchSpace(BaseModel, Generic[T]):
             raise ValueError("Log scale is not yet supported for grid search with ranges. "
                              "Please provide explicit values using the 'values' field.")
 
-        # Use arange to respect step size
-        values = np.arange(low_val, high_val, step_val).tolist()
+        # Use arange to respect step size. Floating-point error can make its last value land on, or just
+        # past, the high endpoint (e.g. 1.0000000000000002 for low=0.7, high=1.0, step=0.05), so values
+        # within tolerance of high are dropped and the exact high endpoint is appended instead.
+        values = [v for v in np.arange(low_val, high_val, step_val).tolist() if high_val - v > 1e-9]
 
-        # Always include the high endpoint if not already present (within tolerance)
-        # This ensures the full range is explored in grid search
-        if not values or abs(values[-1] - high_val) > 1e-9:
-            values.append(high_val)
+        # Always include the high endpoint. This ensures the full range is explored in grid search
+        values.append(high_val)
 
         return values
 

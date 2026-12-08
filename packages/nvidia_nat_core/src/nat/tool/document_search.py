@@ -16,6 +16,7 @@
 import json
 import logging
 
+from pydantic import BaseModel
 from pydantic import Field
 
 from nat.builder.builder import Builder
@@ -52,8 +53,6 @@ async def document_search(config: MilvusDocumentSearchToolConfig, builder: Build
     import httpx
     from langchain_core.messages import HumanMessage
     from langchain_core.messages import SystemMessage
-    from langchain_core.pydantic_v1 import BaseModel
-    from langchain_core.pydantic_v1 import Field
 
     # define collection store
     # create a list of tuples using enumerate()

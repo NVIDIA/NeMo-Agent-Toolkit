@@ -27,6 +27,7 @@ from langchain_core.messages.base import BaseMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.runnables import RunnableLambda
 from langchain_core.tools import BaseTool
+from langgraph.errors import GraphRecursionError
 from langgraph.graph import StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.prebuilt import ToolNode
@@ -36,6 +37,7 @@ from pydantic import Field
 from nat.llm.utils.constants import LLMFinishReason
 from nat.plugins.langchain.agent.base import AGENT_CALL_LOG_MESSAGE
 from nat.plugins.langchain.agent.base import AGENT_LOG_PREFIX
+from nat.plugins.langchain.agent.base import TRUNCATED_TOOL_CALL_ARGS
 from nat.plugins.langchain.agent.base import AgentDecision
 from nat.plugins.langchain.agent.base import _chunk_to_message
 from nat.plugins.langchain.agent.base import _format_agent_thoughts_for_log
@@ -50,6 +52,99 @@ logger = logging.getLogger(__name__)
 class ToolCallAgentGraphState(BaseModel):
     """State schema for the Tool Calling Agent Graph"""
     messages: list[BaseMessage] = Field(default_factory=list)  # input and output of the Agent
+    tool_iterations: int = Field(default=0)  # tool node runs in this invocation; messages may hold chat history
+    truncation_retries: int = Field(default=0)  # truncation retries spent in this invocation
+    max_tokens: int | None = Field(default=None)  # max_tokens raised by a truncation retry in this invocation
+
+
+def cached_input_details(details: dict | None) -> dict:
+    """Normalise a provider's cache breakdown onto ``input_token_details``.
+
+    The two shapes in play name the same number differently: LangChain reports
+    ``input_token_details.cache_read``, OpenAI reports ``prompt_tokens_details.cached_tokens``.
+    Keeping only the normalised form means the caller reads one key regardless of which client
+    produced the message.
+
+    Returns an empty dict when the provider did not report it. That is deliberate: an absent count
+    and a reported zero are different facts, and a cache that was not reported must not be recorded
+    as a cache that saved nothing.
+    """
+    details = details or {}
+    cached = details.get("cache_read", details.get("cached_tokens"))
+    return {"input_token_details": {"cache_read": cached}} if cached is not None else {}
+
+
+def extract_token_usage(response: BaseMessage) -> UsageMetadata | None:
+    """Extract token usage from a message, checking both LangChain and OpenAI formats.
+
+    Returns ``None`` when the message reports no usage at all, so a caller can tell "no usage
+    reported" from a genuine zero - the streaming endpoint must not fabricate a usage frame, and
+    the graph treats an absent value as zeros.
+    """
+    usage_meta: UsageMetadata | None = getattr(response, "usage_metadata", None)
+    if usage_meta:
+        return UsageMetadata(
+            input_tokens=usage_meta.get("input_tokens", 0),
+            output_tokens=usage_meta.get("output_tokens", 0),
+            total_tokens=usage_meta.get("total_tokens", 0),
+            **cached_input_details(usage_meta.get("input_token_details")),
+        )
+    resp_meta: dict = getattr(response, "response_metadata", {})
+    openai_usage: dict = resp_meta.get("usage", {})
+    if openai_usage:
+        return UsageMetadata(
+            input_tokens=openai_usage.get("prompt_tokens", 0),
+            output_tokens=openai_usage.get("completion_tokens", 0),
+            total_tokens=openai_usage.get("total_tokens", 0),
+            **cached_input_details(openai_usage.get("prompt_tokens_details")),
+        )
+    return None
+
+
+def _is_empty_reply(response: AIMessage) -> bool:
+    """Return True when a reply carries no content, no tool calls and no unparsable tool calls."""
+    return (not response.tool_calls and not getattr(response, "invalid_tool_calls", None)
+            and not (response.content and str(response.content).strip()))
+
+
+def _empty_response_error(metadata: dict) -> RuntimeError:
+    """Build the error raised when a reply has nothing usable in it.
+
+    Used both when the empty-response retries are exhausted and when a truncation retry comes back empty, so the
+    two dead ends read the same to a caller.
+    """
+    return RuntimeError(f"LLM returned an empty response (no content, no tool calls). "
+                        f"finish_reason={metadata.get('finish_reason')}, response_metadata={metadata}")
+
+
+def _truncation_reason(response: AIMessage) -> str | None:
+    """Return why ``response`` is truncated, or ``None`` if it ended normally.
+
+    A reply is truncated when:
+
+    * the streamed tool-call arguments are not complete JSON (recorded by ``_chunk_to_message`` in
+      ``response_metadata``): LangChain's partial-JSON parser turns a cut-off argument string into a usable
+      ``args`` dict, so the raw string is the only trustworthy signal, and it says nothing about the provider;
+    * Chat Completions reports ``finish_reason="length"``;
+    * the Responses API reports ``status="incomplete"`` (for example ``max_output_tokens``).
+
+    A missing ``finish_reason`` on its own is not evidence of truncation: providers are not required to report it,
+    so treating absence as truncation rejects every complete reply from a provider that omits it.
+    """
+    metadata: dict = getattr(response, "response_metadata", None) or {}
+    finish_reason: str | None = metadata.get("finish_reason")
+    status: str | None = metadata.get("status")
+    incomplete_calls = metadata.get(TRUNCATED_TOOL_CALL_ARGS)
+    if incomplete_calls:
+        names = incomplete_calls if isinstance(incomplete_calls, str) else ", ".join(incomplete_calls)
+        return f"tool call arguments are not complete JSON ({names})"
+    if finish_reason == LLMFinishReason.LENGTH:
+        return "finish_reason='length'"
+    if status == "incomplete":
+        details = metadata.get("incomplete_details") or {}
+        reason = details.get("reason") if isinstance(details, dict) else None
+        return f"status='incomplete', reason={reason!r}"
+    return None
 
 
 class ToolCallAgentGraph(DualNodeAgent):
@@ -70,7 +165,9 @@ class ToolCallAgentGraph(DualNodeAgent):
         max_truncation_retries: int = 0,
         truncation_scaling_fn: typing.Callable[[int], int] | None = None,
         max_empty_response_retries: int = 0,
+        max_iterations: int | None = None,
     ):
+        """Bind ``tools`` to ``llm`` and assemble the agent node, tool node and edges."""
         super().__init__(llm=llm,
                          tools=tools,
                          callbacks=callbacks,
@@ -102,11 +199,13 @@ class ToolCallAgentGraph(DualNodeAgent):
         self.tool_caller = ToolNode(tools, handle_tool_errors=handle_tool_errors)
         self.return_direct = [tool.name for tool in return_direct] if return_direct else []
 
+        # The graph is built once and serves every request, so the retry budget and the raised max_tokens are kept
+        # in the graph state of each invocation, not on this instance.
         self._max_truncation_retries: int = max_truncation_retries
-        self._truncation_retries_remaining: int = max_truncation_retries
         self._truncation_scaling_fn: typing.Callable[[int], int] = truncation_scaling_fn or (lambda c: c + 1024)
-        self._current_max_tokens: int | None = getattr(llm, "max_tokens", None)
+        self._configured_max_tokens: int | None = getattr(llm, "max_tokens", None)
         self._max_empty_response_retries: int = max_empty_response_retries
+        self.max_iterations = max_iterations
 
         logger.debug("%s Initialized Tool Calling Agent Graph", AGENT_LOG_PREFIX)
 
@@ -124,8 +223,13 @@ class ToolCallAgentGraph(DualNodeAgent):
         """
         # Use astream so LangGraph's stream_mode="messages" can observe individual LLM tokens.
         # Config is inherited from LangGraph's context, preserving streaming callbacks.
+        agent = self.agent
+        if state.max_tokens is not None:
+            # A truncation retry earlier in this invocation raised the limit.
+            bound_llm = self.llm.bind_tools(self.tools).bind(max_tokens=state.max_tokens)
+            agent = self.agent.first | bound_llm  # type: ignore[union-attr]
         chunks: list[AIMessageChunk] = []
-        async for chunk in self.agent.astream({"messages": state.messages}):
+        async for chunk in agent.astream({"messages": state.messages}):
             chunks.append(chunk)
         if not chunks:
             raise RuntimeError('No response received from agent')
@@ -164,22 +268,34 @@ class ToolCallAgentGraph(DualNodeAgent):
             UsageMetadata with ``input_tokens``, ``output_tokens``, ``total_tokens``
             (values default to 0 if unavailable).
         """
-        usage_meta: UsageMetadata | None = getattr(response, "usage_metadata", None)
-        if usage_meta:
-            return UsageMetadata(
-                input_tokens=usage_meta.get("input_tokens", 0),
-                output_tokens=usage_meta.get("output_tokens", 0),
-                total_tokens=usage_meta.get("total_tokens", 0),
-            )
-        resp_meta: dict = getattr(response, "response_metadata", {})
-        openai_usage: dict = resp_meta.get("usage", {})
-        if openai_usage:
-            return UsageMetadata(
-                input_tokens=openai_usage.get("prompt_tokens", 0),
-                output_tokens=openai_usage.get("completion_tokens", 0),
-                total_tokens=openai_usage.get("total_tokens", 0),
-            )
-        return UsageMetadata(input_tokens=0, output_tokens=0, total_tokens=0)
+        return extract_token_usage(response) or UsageMetadata(input_tokens=0, output_tokens=0, total_tokens=0)
+
+    async def _handle_truncation(self, response: AIMessage, state: ToolCallAgentGraphState,
+                                 truncation: str) -> AIMessage:
+        """Retry a truncated reply when configured, otherwise raise with token accounting.
+
+        Args:
+            response: The truncated response.
+            state: Current agent graph state.
+            truncation: Why ``response`` is considered truncated, from ``_truncation_reason``.
+
+        Returns:
+            The response from a successful retry.
+        """
+        if self._max_truncation_retries > 0:
+            return await self._retry_on_truncation(response, state)
+
+        metadata: dict = getattr(response, "response_metadata", {})
+        usage: UsageMetadata = self._get_token_usage(response)
+        truncated_content: str = str(response.content)[:500] if response.content else "<empty>"
+        model_name: str = metadata.get("model_name", "unknown")
+        msg: str = (f"LLM output truncated ({truncation}). "
+                    f"model={model_name}, "
+                    f"output_tokens={usage['output_tokens']}, "
+                    f"input_tokens={usage['input_tokens']}, "
+                    f"total_tokens={usage['total_tokens']}. "
+                    f"Truncated output: {truncated_content!r}")
+        raise RuntimeError(msg)
 
     async def _validate_llm_response(self, response: AIMessage, state: ToolCallAgentGraphState) -> AIMessage:
         """Validate the LLM response and attempt recovery if configured.
@@ -191,33 +307,29 @@ class ToolCallAgentGraph(DualNodeAgent):
         Returns:
             A validated (possibly retried) response.
         """
-        metadata: dict = getattr(response, "response_metadata", {})
+        first_metadata: dict = getattr(response, "response_metadata", {}) or {}
+        empty_retries_left: int = self._max_empty_response_retries
+
+        # One loop for both dead ends: a truncated reply is retried, and if that retry comes back empty it
+        # continues into the empty-response recovery (and the other way round). Both budgets are consumed here
+        # and never reset, so a reply that alternates between empty and truncated stops after at most
+        # 1 + max_truncation_retries + max_empty_response_retries requests instead of looping.
+        while True:
+            metadata: dict = getattr(response, "response_metadata", {}) or first_metadata
+            truncation: str | None = _truncation_reason(response)
+            # Output truncated — can cause GraphRecursionError loop if unhandled, and a cut-off
+            # tool call must not be executed with partially parsed arguments.
+            if truncation is not None:
+                response = await self._handle_truncation(response, state, truncation)
+                continue
+            if not _is_empty_reply(response):
+                break
+            if empty_retries_left <= 0:
+                raise _empty_response_error(metadata)
+            empty_retries_left -= 1
+            response = await self._retry_on_empty_response(state, metadata)
+
         finish_reason: str | None = metadata.get("finish_reason")
-
-        # Output truncated — can cause GraphRecursionError loop if unhandled
-        if finish_reason == LLMFinishReason.LENGTH:
-            if self._max_truncation_retries > 0:
-                response = await self._retry_on_truncation(response, state)
-            else:
-                usage: UsageMetadata = self._get_token_usage(response)
-                truncated_content: str = str(response.content)[:500] if response.content else "<empty>"
-                model_name: str = metadata.get("model_name", "unknown")
-                msg: str = (f"LLM output truncated (finish_reason='length'). "
-                            f"model={model_name}, "
-                            f"output_tokens={usage['output_tokens']}, "
-                            f"input_tokens={usage['input_tokens']}, "
-                            f"total_tokens={usage['total_tokens']}. "
-                            f"Truncated output: {truncated_content!r}")
-                raise RuntimeError(msg)
-
-        # Empty response — no content, no tool calls at all
-        if (not response.tool_calls and not getattr(response, "invalid_tool_calls", None)
-                and not (response.content and str(response.content).strip())):
-            if self._max_empty_response_retries > 0:
-                response = await self._retry_on_empty_response(state, metadata)
-            else:
-                raise RuntimeError(f"LLM returned an empty response (no content, no tool calls). "
-                                   f"finish_reason={finish_reason}, response_metadata={metadata}")
 
         # Invalid tool calls — LLM produced tool call JSON that could not be parsed
         if not response.tool_calls and getattr(response, "invalid_tool_calls", None):
@@ -260,36 +372,40 @@ class ToolCallAgentGraph(DualNodeAgent):
         Raises:
             RuntimeError: If all retries are exhausted without a non-truncated response.
         """
-        if self._current_max_tokens is None:
+        current_max_tokens: int | None = state.max_tokens or self._configured_max_tokens
+        if current_max_tokens is None:
             usage: UsageMetadata = self._get_token_usage(first_response)
-            self._current_max_tokens = usage.get("output_tokens", 0) or 4096
+            current_max_tokens = usage.get("output_tokens", 0) or 4096
 
         response: AIMessage | None = None
 
-        while self._truncation_retries_remaining > 0:
-            self._truncation_retries_remaining -= 1
-            new_limit: int = self._truncation_scaling_fn(self._current_max_tokens)
-            retries_used: int = self._max_truncation_retries - self._truncation_retries_remaining
+        while state.truncation_retries < self._max_truncation_retries:
+            state.truncation_retries += 1
+            new_limit: int = self._truncation_scaling_fn(current_max_tokens)
+            retries_used: int = state.truncation_retries
 
             logger.warning(
                 "%s Output truncated (finish_reason=length, current_max_tokens=%d). "
                 "Retry %d/%d with max_tokens=%d",
                 AGENT_LOG_PREFIX,
-                self._current_max_tokens,
+                current_max_tokens,
                 retries_used,
                 self._max_truncation_retries,
                 new_limit,
             )
 
-            self._current_max_tokens = new_limit
-            self.bound_llm = self.llm.bind_tools(self.tools).bind(max_tokens=new_limit)
-            self.agent = self.agent.first | self.bound_llm  # type: ignore[union-attr]
+            current_max_tokens = new_limit
+            state.max_tokens = new_limit
 
             response = await self._invoke_llm(state)
-            metadata: dict = getattr(response, "response_metadata", {})
-            finish_reason: str | None = metadata.get("finish_reason")
 
-            if finish_reason != LLMFinishReason.LENGTH:
+            # ``_invoke_llm`` returns the accumulated stream. Convert it before it leaves this
+            # method: ``agent_node`` converted the first reply, so a retry that reaches state
+            # unconverted loses the OpenAI wire ``tool_calls`` that later model turns read.
+            if isinstance(response, AIMessageChunk):
+                response = _chunk_to_message(response)
+
+            if _truncation_reason(response) is None:
                 logger.info(
                     "%s Truncation retry succeeded on attempt %d with max_tokens=%d",
                     AGENT_LOG_PREFIX,
@@ -300,48 +416,38 @@ class ToolCallAgentGraph(DualNodeAgent):
 
         usage = self._get_token_usage(response or first_response)
         raise RuntimeError(f"LLM output still truncated after {self._max_truncation_retries} retries "
-                           f"(last max_tokens={self._current_max_tokens}). "
+                           f"(last max_tokens={current_max_tokens}). "
                            f"output_tokens={usage.get('output_tokens', 'N/A')}, "
                            f"input_tokens={usage.get('input_tokens', 'N/A')}, "
                            f"total_tokens={usage.get('total_tokens', 'N/A')}")
 
     async def _retry_on_empty_response(self, state: ToolCallAgentGraphState, first_metadata: dict) -> AIMessage:
-        """Retry the LLM call when it returns an empty response.
+        """Make one more LLM call after an empty reply and return whatever it produces.
+
+        The caller owns the budget: it decides how many empty replies to absorb, which keeps a truncation
+        retry that comes back empty and an empty reply that comes back truncated on the same counter instead
+        of letting each path retry on its own.
 
         Args:
             state: Current agent graph state.
             first_metadata: The response_metadata from the empty response.
 
         Returns:
-            The response from the successful retry.
-
-        Raises:
-            RuntimeError: If all retries are exhausted without a non-empty response.
+            The reply from the retry, which may itself be empty or truncated.
         """
-        response: AIMessage | None = None
-        for attempt in range(1, self._max_empty_response_retries + 1):
-            logger.warning(
-                "%s LLM returned an empty response. Retry %d/%d. response_metadata=%s",
-                AGENT_LOG_PREFIX,
-                attempt,
-                self._max_empty_response_retries,
-                first_metadata,
-            )
-            response = await self._invoke_llm(state)
+        logger.warning(
+            "%s LLM returned an empty response; retrying. response_metadata=%s",
+            AGENT_LOG_PREFIX,
+            first_metadata,
+        )
+        response = await self._invoke_llm(state)
 
-            has_content: bool = bool(response.content and str(response.content).strip())
-            if response.tool_calls or has_content:
-                logger.info(
-                    "%s Empty response retry succeeded on attempt %d",
-                    AGENT_LOG_PREFIX,
-                    attempt,
-                )
-                return response
-
-            first_metadata = getattr(response, "response_metadata", {})
-
-        raise RuntimeError(f"LLM still returning empty responses after {self._max_empty_response_retries} retries. "
-                           f"response_metadata={first_metadata}")
+        # ``_invoke_llm`` returns the accumulated stream. Convert it before anything reads it:
+        # ``_truncation_reason`` reads the argument verdict that ``_chunk_to_message`` records, and a
+        # chunk that was never converted does not carry it, so the check would silently do nothing here.
+        if isinstance(response, AIMessageChunk):
+            response = _chunk_to_message(response)
+        return response
 
     async def conditional_edge(self, state: ToolCallAgentGraphState):
         try:
@@ -349,11 +455,16 @@ class ToolCallAgentGraph(DualNodeAgent):
             last_message = state.messages[-1]
             if last_message.tool_calls:
                 # the agent wants to call a tool
+                if self.max_iterations is not None and state.tool_iterations >= self.max_iterations:
+                    raise GraphRecursionError(f"Tool Calling Agent reached max_iterations ({self.max_iterations}) "
+                                              "without a final answer")
                 logger.debug("%s Agent is calling a tool", AGENT_LOG_PREFIX)
                 return AgentDecision.TOOL
             if self.detailed_logs:
                 logger.debug("%s Final answer:\n%s", AGENT_LOG_PREFIX, state.messages[-1].content)
             return AgentDecision.END
+        except GraphRecursionError:
+            raise
         except Exception as ex:
             logger.exception("%s Failed to determine whether agent is calling a tool: %s", AGENT_LOG_PREFIX, ex)
             logger.warning("%s Ending graph traversal", AGENT_LOG_PREFIX)
@@ -364,6 +475,7 @@ class ToolCallAgentGraph(DualNodeAgent):
             logger.debug("%s Starting Tool Node", AGENT_LOG_PREFIX)
             tool_calls = state.messages[-1].tool_calls
             tools = [tool.get("name") for tool in tool_calls]
+            state.tool_iterations += 1
             tool_input = state.messages[-1]
 
             tool_response = await self.tool_caller.ainvoke(

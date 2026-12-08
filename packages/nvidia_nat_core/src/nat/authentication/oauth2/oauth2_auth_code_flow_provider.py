@@ -19,7 +19,7 @@ from collections.abc import Callable
 from datetime import UTC
 from datetime import datetime
 
-import httpx
+import httpx2
 from authlib.integrations.httpx_client import OAuth2Client as AuthlibOAuth2Client
 from pydantic import SecretStr
 
@@ -55,12 +55,16 @@ class OAuth2AuthCodeFlowProvider(AuthProviderBase[OAuth2AuthCodeFlowProviderConf
         try:
             with AuthlibOAuth2Client(
                     client_id=self.config.client_id,
-                    client_secret=self.config.client_secret,
+                    client_secret=self.config.client_secret.get_secret_value(),
             ) as client:
+                refresh_kwargs: dict[str, str] = {"client_id": self.config.client_id}  # Required by MaaS OAuth
+                resource = (self.config.authorization_kwargs or {}).get("resource")
+                if isinstance(resource, str) and resource:
+                    refresh_kwargs["resource"] = resource
                 new_token_data = client.refresh_token(
                     self.config.token_url,
                     refresh_token=refresh_token,
-                    client_id=self.config.client_id,  # Required by MaaS OAuth
+                    **refresh_kwargs,
                 )
 
                 expires_at_ts = new_token_data.get("expires_at")
@@ -73,9 +77,9 @@ class OAuth2AuthCodeFlowProvider(AuthProviderBase[OAuth2AuthCodeFlowProviderConf
             )
 
             await self._token_storage.store(user_id, new_auth_result)
-        except httpx.HTTPStatusError:
+        except httpx2.HTTPStatusError:
             return None
-        except httpx.RequestError:
+        except httpx2.RequestError:
             return None
         except Exception:
             # On any other failure, we'll fall back to the full auth flow.

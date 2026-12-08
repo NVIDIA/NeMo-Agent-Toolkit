@@ -19,6 +19,12 @@ limitations under the License.
 
 # NVIDIA NeMo Agent Toolkit
 
+> [!WARNING]
+> **End-of-Life Notice**
+>
+> NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+> See the [Migration Guide](./docs/source/resources/migration-guide.md#nemo-agent-toolkit-deprecation) for alternatives.
+
 <!-- vale off (due to hyperlinks) -->
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-green.svg)](https://opensource.org/licenses/Apache-2.0)
 [![GitHub Release](https://img.shields.io/github/v/release/NVIDIA/NeMo-Agent-Toolkit)](https://github.com/NVIDIA/NeMo-Agent-Toolkit/releases)
@@ -42,7 +48,7 @@ limitations under the License.
 - [**AI Coding Agent Skills:**](./AGENTS.md) Use focused NeMo Agent Toolkit skills to give coding agents task-specific guidance for building, evaluating, optimizing, and observing workflows.
 - [**Dynamo Runtime Intelligence:**](./examples/dynamo_integration/latency_sensitivity_demo/README.md) _(experimental)_ Automatically infer per-request latency sensitivity from agent profiles and apply runtime hints for cache control, load-aware routing, and priority-aware serving.
 - [**Agent Performance Primitives (APP):**](https://docs.langchain.com/oss/python/integrations/providers/nvidia#install-2) Introduce framework-agnostic performance primitives that accelerate graph-based agent frameworks such as LangChain, CrewAI, and Agno with parallel execution, speculative branching, and node-level priority routing.
-- [**Public Plugin API for Third-Party Tools:**](./docs/source/extend/third-party-plugins.md) Build provider-managed integrations against the public NeMo Agent Toolkit plugin API instead of framework-specific internal packages. Thank you to the maintainers of externally managed plugins including [NeMo-Agent-Toolkit-Tavily](https://github.com/tavily-ai/NeMo-Agent-Toolkit-tavily), [NeMo-Agent-Toolkit-Redis](https://github.com/redis-developer/nemo-agent-toolkit-redis), and [NeMo-Agent-Toolkit-ATR](https://github.com/Agent-Threat-Rule/NeMo-Agent-Toolkit-atr). This new workflow is intended to help third-party package maintainers bring their integrations into NeMo Agent Toolkit workflows more quickly. Note that these third-party packages are managed outside the NeMo Agent Toolkit repository and may release, change, or run CI on schedules independent of NeMo Agent Toolkit.
+- [**Public Plugin API for Third-Party Tools:**](./docs/source/extend/third-party-plugins.md) Build provider-managed integrations against the public NeMo Agent Toolkit plugin API instead of framework-specific internal packages. Thank you to the maintainers of externally managed plugins including [NeMo-Agent-Toolkit-Tavily](https://github.com/tavily-ai/NeMo-Agent-Toolkit-tavily), [NeMo-Agent-Toolkit-Redis](https://github.com/redis-developer/nemo-agent-toolkit-redis), [NeMo-Agent-Toolkit-ATR](https://github.com/Agent-Threat-Rule/NeMo-Agent-Toolkit-atr), [NeMo-Agent-Toolkit-Memanto](https://github.com/moorcheh-ai/NeMo-Agent-Toolkit-memanto), [AffixIO NeMo Plugin](https://github.com/AffixIO/affixio-nemo-plugin), [NeMo-Agent-Toolkit-hol-guard](https://github.com/hashgraph-online/NeMo-Agent-Toolkit-hol-guard), and [NeMo-Agent-Toolkit-bhived](https://github.com/ArtKeyAi/NeMo-Agent-Toolkit-bhived). This new workflow is intended to help third-party package maintainers bring their integrations into NeMo Agent Toolkit workflows more quickly. Note that these third-party packages are managed outside the NeMo Agent Toolkit repository and may release, change, or run CI on schedules independent of NeMo Agent Toolkit.
 - [**LangSmith Native Integration:**](./docs/source/run-workflows/observe/observe-workflow-with-langsmith.md) Observe end-to-end agent execution with native LangSmith tracing, run evaluation experiments, compare outcomes, and manage prompt versions across development and production workflows.
 - [**FastMCP Workflow Publishing:**](./docs/source/run-workflows/fastmcp-server.md) Publish NeMo Agent Toolkit workflows as MCP servers using the FastMCP server runtime to simplify MCP-native deployment and integration.
 - **Migration notice:** `1.5.0` simplifies package installation and dependency management. See the [Migration Guide](./docs/source/resources/migration-guide.md#v150).
@@ -148,25 +154,12 @@ Before getting started, it's possible to run this simple workflow and many other
 
 * 📖 [Documentation](https://docs.nvidia.com/nemo/agent-toolkit/latest/): Explore the full documentation for NeMo Agent Toolkit.
 * 🧭 [Get Started Guide](./docs/source/get-started/installation.md): Set up your environment and start building with NeMo Agent Toolkit.
-* 🤝 [Contributing](./docs/source/resources/contributing/index.md): Learn how to contribute to NeMo Agent Toolkit and set up your development environment.
+* 🤝 [Contributing](./docs/source/resources/contributing/index.md): Review the development setup and historical contribution guidelines.
 * 🧪 [Examples](./examples/README.md): Explore examples of NeMo Agent Toolkit workflows located in the [`examples`](./examples) directory of the source repository.
 * 🛠️ [Create and Customize NeMo Agent Toolkit Workflows](docs/source/get-started/tutorials/customize-a-workflow.md): Learn how to create and customize NeMo Agent Toolkit workflows.
 * 🤖 [AI Coding Agent Skill](./docs/source/resources/contributing/agent-skills.md): Install the NeMo Agent Toolkit skill and use example prompts for agent-assisted development.
 * 🎯 [Evaluate with NeMo Agent Toolkit](./docs/source/improve-workflows/evaluate.md): Learn how to evaluate your NeMo Agent Toolkit workflows.
 * 🆘 [Troubleshooting](./docs/source/resources/troubleshooting.md): Get help with common issues.
-
-
-## 🛣️ Roadmap
-
-- [x] Automatic Reinforcement Learning (RL) to fine-tune LLMs for a specific agent.
-- [x] Integration with [NVIDIA Dynamo](https://github.com/ai-dynamo/dynamo) to reduce LLM latency at scale.
-- [x] Improve agent throughput with KV-Cache optimization.
-- [ ] Improved, standalone evaluation harness and migration to [ATIF](https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md) for trajectory format.
-- [ ] Support for additional programming languages (TypeScript, Rust, Go, WASM) with compiled libraries.
-- [ ] Phasing out wrapping architecture to ease onboarding for more agents.
-- [ ] Support for adding skills and sandboxes to existing agents.
-- [ ] MCP authentication improvements.
-- [ ] Improved memory interface to support self-improving agents.
 
 ## 📊 Telemetry
 
@@ -245,9 +238,8 @@ In addition, we would like to thank the following open source projects that made
 - [Model Context Protocol (MCP)](https://github.com/modelcontextprotocol/modelcontextprotocol)
 - [OpenTelemetry](https://github.com/open-telemetry/opentelemetry-python)
 - [Phoenix](https://github.com/arize-ai/phoenix)
-- [Ragas](https://github.com/explodinggradients/ragas)
 - [Redis](https://github.com/redis/redis-py)
 - [Semantic Kernel](https://github.com/microsoft/semantic-kernel)
-- [Strands](https://github.com/strands-agents/sdk-python)
+- [Strands](https://github.com/strands-agents/harness-sdk)
 - [uv](https://github.com/astral-sh/uv)
 - [Weave](https://github.com/wandb/weave)

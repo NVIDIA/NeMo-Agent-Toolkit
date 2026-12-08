@@ -43,6 +43,9 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import UTC
+from datetime import datetime
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +63,7 @@ except ImportError as _jsonschema_import_err:  # pragma: no cover
                       "    uv pip install nvidia-nat-atif[full]") from _jsonschema_import_err
 
 from nat.atif.agent import Agent
+from nat.atif.content import normalize_content_parts
 from nat.atif.step import Step
 from nat.atif.tool_call import ToolCall
 from nat.atif.trajectory import Trajectory
@@ -486,8 +490,9 @@ def _events_to_step_dicts(
                     dedup_key = content
                     emit_content = content
                 elif isinstance(content, list):
-                    dedup_key = json.dumps(content, sort_keys=True, separators=(",", ":"))
-                    emit_content = content
+                    normalized_parts = normalize_content_parts(content)
+                    dedup_key = json.dumps(normalized_parts, sort_keys=True, separators=(",", ":"))
+                    emit_content = normalized_parts
                 else:
                     continue
 
@@ -821,6 +826,10 @@ def _materialize_steps(step_dicts: list[dict]) -> list[Step]:
             tool_calls = [ToolCall(**tc) for tc in sd["tool_calls"]]
 
         step_kwargs = {k: v for k, v in sd.items() if k != "tool_calls"}
+        timestamp = sd.get("timestamp")
+        if isinstance(timestamp, int):
+            timestamp_utc = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=timestamp)
+            step_kwargs["timestamp"] = timestamp_utc.isoformat()
         if tool_calls is not None:
             step_kwargs["tool_calls"] = tool_calls
         steps.append(Step(**step_kwargs))

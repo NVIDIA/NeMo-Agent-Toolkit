@@ -19,6 +19,15 @@ limitations under the License.
 
 # NVIDIA NeMo Agent Toolkit Overview
 
+:::{attention}
+
+**End-of-Life Notice**
+
+NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+See the [Migration Guide](./resources/migration-guide.md#nemo-agent-toolkit-deprecation) for alternatives.
+
+:::
+
 NVIDIA NeMo Agent Toolkit is a flexible, lightweight, and unifying library that allows you to easily connect existing enterprise [agents](./components/agents/index.md) to data sources and [tools](./build-workflows/functions-and-function-groups/functions.md#agents-and-tools) across any framework.
 
 ## Install

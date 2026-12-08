@@ -25,7 +25,6 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Discriminator
 from pydantic import Field
-from pydantic import conlist
 from pydantic import field_serializer
 from pydantic import field_validator
 from pydantic import model_validator
@@ -146,7 +145,7 @@ class ChatRequest(BaseModel):
     """
 
     # Required fields
-    messages: typing.Annotated[list[Message], conlist(Message, min_length=1)]
+    messages: typing.Annotated[list[Message], Field(min_length=1)]
 
     # Optional fields (OpenAI Chat Completions API compatible)
     model: str | None = Field(default=None, description="name of the model to use")
@@ -274,7 +273,7 @@ class ChatRequestOrMessage(BaseModel):
         },
     )
 
-    messages: typing.Annotated[list[Message] | None, conlist(Message, min_length=1)] = Field(
+    messages: typing.Annotated[list[Message], Field(min_length=1)] | None = Field(
         default=None, description="A non-empty conversation of messages to process.")
 
     input_message: str | None = Field(
@@ -356,10 +355,24 @@ class ChatResponseChunkChoice(ChoiceBase):
 Choice = ChatResponseChoice
 
 
+class PromptTokensDetails(BaseModel):
+    """Breakdown of the prompt tokens, in the shape OpenAI defines.
+
+    ``cached_tokens`` is the subset of ``prompt_tokens`` the provider served from its prompt cache.
+    It is carried because it is what the cache actually saved: a cost estimate built from
+    ``prompt_tokens`` alone prices cached input at the uncached rate, and overstates the bill by
+    whatever the cache absorbed. ``None`` means the provider did not report it, which is distinct
+    from a reported zero.
+    """
+
+    cached_tokens: int | None = None
+
+
 class Usage(BaseModel):
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     total_tokens: int | None = None
+    prompt_tokens_details: PromptTokensDetails | None = None
 
 
 class ResponseSerializable(abc.ABC):
@@ -752,7 +765,7 @@ class WebSocketUserMessage(BaseModel):
     user: User = User()
     error: Error = Error()
     schema_version: str = "1.0.0"
-    timestamp: str = str(datetime.datetime.now(datetime.UTC))
+    timestamp: str = Field(default_factory=lambda: str(datetime.datetime.now(datetime.UTC)))
 
 
 class WebSocketUserInteractionResponseMessage(BaseModel):
@@ -770,7 +783,7 @@ class WebSocketUserInteractionResponseMessage(BaseModel):
     user: User = User()
     error: Error = Error()
     schema_version: str = "1.0.0"
-    timestamp: str = str(datetime.datetime.now(datetime.UTC))
+    timestamp: str = Field(default_factory=lambda: str(datetime.datetime.now(datetime.UTC)))
 
 
 class AuthMethod(StrEnum):
@@ -894,7 +907,7 @@ class WebSocketSystemIntermediateStepMessage(BaseModel):
     conversation_id: str | None = None
     content: SystemIntermediateStepContent
     status: WebSocketMessageStatus
-    timestamp: str = str(datetime.datetime.now(datetime.UTC))
+    timestamp: str = Field(default_factory=lambda: str(datetime.datetime.now(datetime.UTC)))
 
 
 class SystemResponseContent(BaseModel):
@@ -919,7 +932,7 @@ class WebSocketSystemResponseTokenMessage(BaseModel):
     conversation_id: str | None = None
     content: SystemResponseContent | Error | GenerateResponse
     status: WebSocketMessageStatus
-    timestamp: str = str(datetime.datetime.now(datetime.UTC))
+    timestamp: str = Field(default_factory=lambda: str(datetime.datetime.now(datetime.UTC)))
 
     @field_validator("content")
     @classmethod
@@ -951,7 +964,7 @@ class WebSocketSystemInteractionMessage(BaseModel):
     conversation_id: str | None = None
     content: HumanPrompt
     status: WebSocketMessageStatus
-    timestamp: str = str(datetime.datetime.now(datetime.UTC))
+    timestamp: str = Field(default_factory=lambda: str(datetime.datetime.now(datetime.UTC)))
 
 
 class ObservabilityTraceContent(BaseModel):
@@ -974,7 +987,7 @@ class WebSocketObservabilityTraceMessage(BaseModel):
     parent_id: str = "default"
     conversation_id: str | None = None
     content: ObservabilityTraceContent
-    timestamp: str = str(datetime.datetime.now(datetime.UTC))
+    timestamp: str = Field(default_factory=lambda: str(datetime.datetime.now(datetime.UTC)))
 
 
 # ======== GenerateResponse Converters ========
@@ -1004,13 +1017,16 @@ GlobalTypeConverter.register_converter(_generate_response_to_chat_response)
 
 
 # ======== ChatRequest Converters ========
-def _nat_chat_request_to_string(data: ChatRequest) -> str:
-    content = data.messages[-1].content
+def _message_content_to_string(content: str | list[UserContent] | None) -> str:
     if content is None:
         return ""
     if isinstance(content, str):
         return content
-    return str(content)
+    return "\n".join(part.text for part in content if isinstance(part, TextContent))
+
+
+def _nat_chat_request_to_string(data: ChatRequest) -> str:
+    return _message_content_to_string(data.messages[-1].content)
 
 
 GlobalTypeConverter.register_converter(_nat_chat_request_to_string)
@@ -1045,12 +1061,7 @@ def _chat_request_or_message_to_string(data: ChatRequestOrMessage) -> str:
     # Extract content from last message in conversation
     if data.messages is None:
         return ""
-    content = data.messages[-1].content
-    if content is None:
-        return ""
-    if isinstance(content, str):
-        return content
-    return str(content)
+    return _message_content_to_string(data.messages[-1].content)
 
 
 GlobalTypeConverter.register_converter(_chat_request_or_message_to_string)

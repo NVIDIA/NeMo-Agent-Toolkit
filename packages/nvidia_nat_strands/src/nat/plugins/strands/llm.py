@@ -117,9 +117,10 @@ def _patch_llm_based_on_config(client: ModelType, llm_config: LLMBaseConfig) -> 
 
             return FunctionArgumentWrapper(messages, *new_args, **new_kwargs)
 
-    if isinstance(llm_config, RetryMixin):
+    if isinstance(llm_config, RetryMixin) and llm_config.do_auto_retry:
         client = patch_with_retry(client,
                                   retries=llm_config.num_retries,
+                                  max_wait=llm_config.retry_max_wait,
                                   retry_codes=llm_config.retry_on_status_codes,
                                   retry_on_messages=llm_config.retry_on_errors)
 
@@ -188,6 +189,7 @@ async def openai_strands(llm_config: OpenAIModelConfig, _builder: Builder) -> As
             "api_key": api_key,
             "base_url": base_url,
             "http_client": http_client,
+            "max_retries": llm_config.max_retries,
         }
         if llm_config.request_timeout is not None:
             client_args["timeout"] = llm_config.request_timeout
@@ -375,9 +377,15 @@ async def bedrock_strands(llm_config: AWSBedrockModelConfig, _builder: Builder) 
     )
 
     region = None if llm_config.region_name in (None, "None") else llm_config.region_name
-    client = BedrockModel(model_id=llm_config.model_name,
-                          region_name=region,
-                          endpoint_url=llm_config.base_url,
-                          **params)
+    if llm_config.credentials_profile_name is not None:
+        import boto3
+
+        # BedrockModel rejects `region_name` alongside `boto_session`, so the session carries the region.
+        session_kwargs: dict[str, Any] = {
+            "boto_session": boto3.Session(profile_name=llm_config.credentials_profile_name, region_name=region)
+        }
+    else:
+        session_kwargs = {"region_name": region}
+    client = BedrockModel(model_id=llm_config.model_name, endpoint_url=llm_config.base_url, **session_kwargs, **params)
 
     yield _patch_llm_based_on_config(client, llm_config)

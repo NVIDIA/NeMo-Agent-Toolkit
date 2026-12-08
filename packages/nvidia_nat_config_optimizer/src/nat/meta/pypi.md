@@ -19,6 +19,11 @@ limitations under the License.
 
 # NVIDIA NeMo Agent Toolkit Configuration Optimizer Subpackage
 
+> **End-of-Life Notice**
+>
+> NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+> See the [Migration Guide](https://docs.nvidia.com/nemo/agent-toolkit/latest/resources/migration-guide.html#nemo-agent-toolkit-deprecation) for alternatives.
+
 Subpackage for workflow configuration and prompt optimization in NeMo Agent Toolkit.
 
 This package provides optimization-specific components under `nat.plugins.config_optimizer`, including GA prompt optimization and Optuna-based parameter optimization.

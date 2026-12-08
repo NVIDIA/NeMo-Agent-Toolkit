@@ -41,7 +41,9 @@ See ATOF spec:
 from __future__ import annotations
 
 import re
+from datetime import UTC
 from datetime import datetime
+from datetime import timedelta
 from typing import Annotated
 from typing import Any
 from typing import Literal
@@ -63,6 +65,8 @@ from nat.atof.flags import Flags  # noqa: F401  (re-exported for convenience)
 # ---------------------------------------------------------------------------
 
 _ATOF_VERSION_PATTERN = re.compile(r"^0\.\d+$")
+_UNIX_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_ONE_MICROSECOND = timedelta(microseconds=1)
 
 _CANONICAL_CATEGORIES: frozenset[str] = frozenset({
     "agent",
@@ -187,7 +191,7 @@ class _EventBase(BaseModel):
         if isinstance(self.timestamp, int):
             return self.timestamp
         dt = datetime.fromisoformat(self.timestamp.replace("Z", "+00:00"))
-        return int(dt.timestamp() * 1_000_000)
+        return (dt - _UNIX_EPOCH) // _ONE_MICROSECOND
 
 
 # ---------------------------------------------------------------------------

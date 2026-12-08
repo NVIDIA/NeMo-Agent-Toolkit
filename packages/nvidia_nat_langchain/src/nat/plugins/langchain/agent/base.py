@@ -35,6 +35,10 @@ from langchain_core.runnables.config import merge_configs
 from langchain_core.tools import BaseTool
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.runtime import DEFAULT_RUNTIME
+from pydantic import BaseModel
+from pydantic import ValidationError
+
+from nat.data_models.api_server import ChatResponse
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +83,59 @@ def _format_agent_thoughts_for_log(message: BaseMessage) -> str:
     return _extract_reasoning_content(message)
 
 
+def _incomplete_tool_call_args(chunk: BaseMessage) -> list[str]:
+    """Return the names of streamed tool calls whose raw argument string is not complete JSON.
+
+    LangChain assembles streamed tool calls with a partial-JSON parser, so a stream that stops in the middle of
+    the arguments still yields a usable ``args`` dict and an empty ``invalid_tool_calls``: the truncation is only
+    visible in the raw substring kept on ``tool_call_chunks``. An empty argument string or ``{}`` is complete for
+    a tool that takes no arguments.
+    """
+    incomplete: list[str] = []
+    # ``tool_call_chunks`` only exists on streamed chunks; a non-streamed reply has nothing to check.
+    for call in getattr(chunk, "tool_call_chunks", None) or []:
+        raw = call.get("args") or ""
+        if not isinstance(raw, str):
+            # A provider that hands LangChain an already-parsed value has no raw string to inspect.
+            continue
+        if raw.strip() in ("", "{}"):
+            continue
+        try:
+            json.loads(raw)
+        except ValueError:
+            incomplete.append(call.get("name") or "<unnamed>")
+    return incomplete
+
+
+def _is_number_or_bool(value: Any) -> bool:
+    """Whether a parsed tool input is a number or a boolean.
+
+    A tool is called with a dict of its arguments or with a string for its single argument. A number or a boolean is
+    neither, so a tool input such as ``12345`` or ``true`` is passed on as the string it was written as.
+    """
+    return isinstance(value, bool | int | float)
+
+
+def _single_argument_input(tool: BaseTool, tool_input: str) -> dict[str, Any] | str:
+    """Give a string tool input to the tool's single argument as a dict, so the tool gets the validated value.
+
+    langchain-core validates a string input against a tool's single argument but then passes the original string on,
+    so an ``int`` or ``bool`` argument would receive ``"3"`` or ``"false"``. As a dict, the input reaches the argument
+    with its declared type, while a ``str`` argument keeps the text as written. The string is returned unchanged when
+    the tool does not have exactly one argument or the input does not validate.
+    """
+    schema = tool.args_schema
+    if not (isinstance(schema, type) and issubclass(schema, BaseModel)) or len(schema.model_fields) != 1:
+        return tool_input
+
+    candidate = {next(iter(schema.model_fields)): tool_input}
+    try:
+        schema.model_validate(candidate)
+    except ValidationError:
+        return tool_input
+    return candidate
+
+
 def _chunk_to_message(chunk: AIMessageChunk) -> AIMessage:
     """Convert an accumulated AIMessageChunk into an AIMessage, preserving tool_calls.
 
@@ -93,13 +150,20 @@ def _chunk_to_message(chunk: AIMessageChunk) -> AIMessage:
         if "tool_calls" in openai_msg:
             additional_kwargs["tool_calls"] = openai_msg["tool_calls"]
 
-    return AIMessage(
+    message = AIMessage(
         content=chunk.content,
         additional_kwargs=additional_kwargs,
         response_metadata=chunk.response_metadata,
         id=chunk.id,
         usage_metadata=chunk.usage_metadata,
     )
+    # A tool call whose raw streamed arguments are not complete JSON is recorded here, not raised: every caller of
+    # the agents' truncation handling reads it from ``response_metadata`` through ``_truncation_reason``, and a
+    # reply that never streamed has no raw string to judge.
+    incomplete = _incomplete_tool_call_args(chunk)
+    if incomplete:
+        message.response_metadata = {**message.response_metadata, TRUNCATED_TOOL_CALL_ARGS: incomplete}
+    return message
 
 
 TOOL_NOT_FOUND_ERROR_MESSAGE = "There is no tool named {tool_name}. Tool must be one of {tools}."
@@ -107,6 +171,10 @@ INPUT_SCHEMA_MESSAGE = ". Arguments must be provided as a valid JSON object foll
 NO_INPUT_ERROR_MESSAGE = "No human input received to the agent, Please ask a valid question."
 
 AGENT_LOG_PREFIX = "[AGENT]"
+
+# Set on a reply's ``response_metadata`` when the streamed tool-call arguments did not parse as complete JSON.
+# ``_stream_llm`` records it; ``_truncation_reason`` in the agents turns it into the usual truncation path.
+TRUNCATED_TOOL_CALL_ARGS = "nat_truncated_tool_call_args"
 AGENT_CALL_LOG_MESSAGE = f"\n{'-' * 30}\n" + \
                                  AGENT_LOG_PREFIX + "\n" + \
                                  Fore.YELLOW + \
@@ -239,7 +307,13 @@ class BaseAgent(ABC):
 
         for attempt in range(1, max_retries + 1):
             try:
+                if isinstance(tool_input, str):
+                    tool_input = _single_argument_input(tool, tool_input)
                 response = await tool.ainvoke(tool_input, config=self._runnable_config)
+
+                # An agent used as a tool returns a ChatResponse for a chat request; pass on its text
+                if isinstance(response, ChatResponse):
+                    response = response.choices[0].message.content if response.choices else ""
 
                 # Handle empty responses
                 if response is None or (isinstance(response, str) and response == ""):

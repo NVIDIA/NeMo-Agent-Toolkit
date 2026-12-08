@@ -16,7 +16,7 @@
 
 [build-system]
 build-backend = "setuptools.build_meta"
-requires = ["setuptools>=64", "setuptools-scm>=8", "setuptools_dynamic_dependencies>=1.0.0"]
+requires = ["setuptools>=84.1.0", "setuptools-scm>=8", "setuptools_dynamic_dependencies>=1.0.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -31,7 +31,7 @@ name = "nvidia-nat-app"
 dynamic = ["version", "dependencies", "optional-dependencies"]
 requires-python = ">=3.11,<3.14"
 description = "Framework-agnostic Agent Performance Primitives (APP) providing reusable building blocks that accelerate agentic applications."
-readme = "src/nat_app/meta/pypi.md"
+readme = "src/meta/pypi.md"
 keywords = ["ai", "agents", "performance", "primitives", "agentic", "nvidia", "graph", "optimization"]
 license = { text = "Apache-2.0" }
 authors = [{ name = "NVIDIA Corporation" }]
@@ -61,7 +61,7 @@ source = "https://github.com/NVIDIA/NeMo-Agent-Toolkit"
 
 
 [tool.uv]
-build-constraint-dependencies = ["setuptools>=64", "setuptools-scm>=8", "setuptools_dynamic_dependencies>=1.0.0"]
+build-constraint-dependencies = ["setuptools>=84.1.0", "setuptools-scm>=8", "setuptools_dynamic_dependencies>=1.0.0"]
 managed = true
 config-settings = { editable_mode = "compat" }
 

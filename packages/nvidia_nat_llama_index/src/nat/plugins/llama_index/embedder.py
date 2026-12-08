@@ -39,9 +39,10 @@ async def azure_openai_llama_index(embedder_config: AzureOpenAIEmbedderModelConf
             **http_clients_dict,
         )
 
-        if isinstance(embedder_config, RetryMixin):
+        if isinstance(embedder_config, RetryMixin) and embedder_config.do_auto_retry:
             client = patch_with_retry(client,
                                       retries=embedder_config.num_retries,
+                                      max_wait=embedder_config.retry_max_wait,
                                       retry_codes=embedder_config.retry_on_status_codes,
                                       retry_on_messages=embedder_config.retry_on_errors)
 
@@ -65,9 +66,10 @@ async def nim_llama_index(embedder_config: NIMEmbedderModelConfig, _builder: Bui
         model=embedder_config.model_name,
     )
 
-    if isinstance(embedder_config, RetryMixin):
+    if isinstance(embedder_config, RetryMixin) and embedder_config.do_auto_retry:
         client = patch_with_retry(client,
                                   retries=embedder_config.num_retries,
+                                  max_wait=embedder_config.retry_max_wait,
                                   retry_codes=embedder_config.retry_on_status_codes,
                                   retry_on_messages=embedder_config.retry_on_errors)
 
@@ -79,18 +81,24 @@ async def openai_llama_index(embedder_config: OpenAIEmbedderModelConfig, _builde
 
     from llama_index.embeddings.openai import OpenAIEmbedding
 
+    config_dict = embedder_config.model_dump(exclude={"base_url", "type", "verify_ssl"},
+                                             by_alias=True,
+                                             exclude_none=True,
+                                             exclude_unset=True)
+    if embedder_config.base_url is not None:
+        # LlamaIndex's OpenAIEmbedding expects "api_base" instead of "base_url"
+        config_dict["api_base"] = embedder_config.base_url
+
     async with http_clients(embedder_config) as http_clients_dict:
         client = OpenAIEmbedding(
-            **embedder_config.model_dump(exclude={"type", "verify_ssl"},
-                                         by_alias=True,
-                                         exclude_none=True,
-                                         exclude_unset=True),
+            **config_dict,
             **http_clients_dict,
         )
 
-        if isinstance(embedder_config, RetryMixin):
+        if isinstance(embedder_config, RetryMixin) and embedder_config.do_auto_retry:
             client = patch_with_retry(client,
                                       retries=embedder_config.num_retries,
+                                      max_wait=embedder_config.retry_max_wait,
                                       retry_codes=embedder_config.retry_on_status_codes,
                                       retry_on_messages=embedder_config.retry_on_errors)
 

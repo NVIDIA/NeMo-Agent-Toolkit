@@ -1,0 +1,9 @@
+{#
+SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0
+#}
+{# Keep the theme's styling. Strip pathto's same-page '#' before adding the section anchor. #}
+{% set theme_announcement %}
+<strong>NVIDIA NeMo Agent Toolkit has reached end of life.</strong> The project no longer accepts contributions or receives updates. See the <a href="{{ pathto('resources/migration-guide').rstrip('#') }}#nemo-agent-toolkit-deprecation">Migration Guide</a> for alternatives.
+{% endset %}
+{% include "pydata_sphinx_theme/sections/announcement.html" %}

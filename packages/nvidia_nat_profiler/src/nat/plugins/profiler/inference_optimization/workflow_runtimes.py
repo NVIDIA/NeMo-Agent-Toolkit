@@ -32,16 +32,18 @@ def compute_workflow_runtime_metrics(all_steps: list[list[IntermediateStep]]) ->
 
     Parameters
     ----------
-    all_steps : IntermediateStep
-        Must contain at least two columns:
-          - 'example_number'
-          - 'event_timestamp'
+    all_steps : list[list[IntermediateStep]]
+        Intermediate steps for each workflow execution. A run with no events
+        returns zero for each percentile.
 
     Returns
     -------
     WorkflowRuntimeMetrics
         A Pydantic model with 'p90', 'p95', and 'p99' attributes.
     """
+    if not any(all_steps):
+        return WorkflowRuntimeMetrics(p90=0.0, p95=0.0, p99=0.0)
+
     df = create_standardized_dataframe(all_steps)
     required_cols = {"example_number", "event_timestamp"}
     missing = required_cols - set(df.columns)

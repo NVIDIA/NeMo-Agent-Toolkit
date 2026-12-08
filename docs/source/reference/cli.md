@@ -304,6 +304,8 @@ Options:
                                   only)
   --auth-scopes TEXT              OAuth2 scopes (comma-separated, streamable-
                                   http only)
+  --expected-issuer TEXT          Exact authorization server issuer for a pre-
+                                  registered client ID
   --client-id TEXT                Optional pre-registered client ID for
                                   authentication
   --client-secret TEXT            Optional pre-registered client secret for
@@ -369,6 +371,8 @@ Options:
   --user-id TEXT                  User ID for per-user workflows (defaults to
                                   nat_mcp_cli_user_id)  [default:
                                   nat_mcp_cli_user_id]
+  --expected-issuer TEXT          Exact authorization server issuer for a pre-
+                                  registered client ID
   --client-id TEXT                Optional pre-registered client ID for
                                   authentication
   --client-secret TEXT            Optional pre-registered client secret for
@@ -420,6 +424,8 @@ Options:
   --user-id TEXT                  User ID for per-user workflows (defaults to
                                   nat_mcp_cli_user_id)  [default:
                                   nat_mcp_cli_user_id]
+  --expected-issuer TEXT          Exact authorization server issuer for a pre-
+                                  registered client ID
   --client-id TEXT                Optional pre-registered client ID for
                                   authentication
   --client-secret TEXT            Optional pre-registered client secret for
@@ -625,6 +631,9 @@ Options:
                               should have the 'generated_' columns.
   --skip_completed_entries    Skip the dataset entries that have a generated
                               answer.
+  --resume                    Continue an interrupted run: keep the output
+                              directory and run only the items that did not
+                              finish.
   --endpoint TEXT             Use endpoint for running the workflow. Example:
                               http://localhost:8000/generate
   --endpoint_timeout INTEGER  HTTP response timeout in seconds. Only relevant
@@ -1324,7 +1333,6 @@ Usage: nat object-store mysql [OPTIONS] BUCKET_NAME COMMAND [ARGS]...
 Options:
   --host TEXT      MySQL host
   --port INTEGER   MySQL port
-  --db TEXT        MySQL database name
   --username TEXT  MySQL username
   --password TEXT  MySQL password
   --help           Show this message and exit.

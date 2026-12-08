@@ -138,6 +138,10 @@ class MilvusRetriever(Retriever):
                 field["name"] for field in collection_schema.get("fields") if field["name"] != vector_field_name
             ]
 
+        # Results are built from the content field, so it has to be returned even if the caller left it out
+        if self.content_field not in output_fields:
+            output_fields = [*output_fields, self.content_field]
+
         search_vector = await self._embedder.aembed_query(query)
 
         # Create search iterator
@@ -177,14 +181,15 @@ class MilvusRetriever(Retriever):
                     _res = await search_iterator.next()
                 else:
                     _res = search_iterator.next()
-                res = _res.get_res()
-                if len(_res) == 0:
+                # SearchIteratorV2 returns None once `limit` hits have been returned
+                if _res is None or len(_res) == 0:
                     if self._is_async:
                         await search_iterator.close()
                     else:
                         search_iterator.close()
                     break
 
+                res = _res.get_res()
                 if distance_cutoff and res[0][-1].distance > distance_cutoff:
                     for i in range(len(res[0])):
                         if res[0][i].distance > distance_cutoff:
@@ -193,7 +198,7 @@ class MilvusRetriever(Retriever):
                     break
                 results.extend(res[0])
 
-                return _wrap_milvus_results(results, content_field=self.content_field)
+            return _wrap_milvus_results(results, content_field=self.content_field)
 
         except Exception as e:
             logger.error("Exception when retrieving results from milvus for query %s: %s", query, e)
@@ -240,7 +245,7 @@ class MilvusRetriever(Retriever):
             output_fields = [field for field in available_fields if field != vector_field_name]
 
         if self.content_field not in output_fields:
-            output_fields.append(self.content_field)
+            output_fields = [*output_fields, self.content_field]
 
         search_vector = await self._embedder.aembed_query(query)
 

@@ -143,23 +143,56 @@ class LanggraphWrapperFunction(Function[LanggraphWrapperInput, LanggraphWrapperO
                 logger.info("Graph is an async context manager")
                 async with self._graph as graph:
                     async for output in graph.astream(value.model_dump(), config=config):
-                        yield self._parse_stream_output(output)
+                        parsed_output = self._parse_stream_output(output)
+                        if parsed_output is not None:
+                            yield parsed_output
             else:
                 async for output in self._graph.astream(value.model_dump(), config=config):
-                    yield self._parse_stream_output(output)
+                    parsed_output = self._parse_stream_output(output)
+                    if parsed_output is not None:
+                        yield parsed_output
         except Exception as e:
             raise RuntimeError(f"Error in LangGraph workflow: {e}") from e
 
     @staticmethod
-    def _parse_stream_output(output: dict) -> LanggraphWrapperOutput:
-        """Unwrap node-keyed dicts that LangGraph astream() yields."""
+    def _parse_stream_output(output: dict) -> LanggraphWrapperOutput | None:
+        """Convert a chunk that LangGraph ``astream()`` yields into a ``LanggraphWrapperOutput``.
+
+        LangGraph streams one ``{node_name: update}`` chunk per node, where ``update`` is whatever that node returned.
+        A node may update other state keys or return nothing, as agent middleware hooks do, so an update without
+        messages is not an error.
+
+        Args:
+            output: A chunk from ``astream()``. Either a flat state dict or a single node-keyed update.
+
+        Returns:
+            The parsed output, or ``None`` when the node update carries no messages and has nothing to stream.
+        """
         try:
             return LanggraphWrapperOutput.model_validate(output)
         except Exception:
-            if len(output) == 1:
-                node_output = next(iter(output.values()))
+            if len(output) != 1:
+                raise
+
+        node_output = next(iter(output.values()))
+        if node_output is None:
+            return None
+
+        if isinstance(node_output, dict):
+            messages = node_output.get("messages")
+            if messages is None:
+                return None
+
+            try:
                 return LanggraphWrapperOutput.model_validate(node_output)
-            raise
+            except ValueError:
+                if isinstance(messages, list):
+                    raise
+
+            # The add_messages reducer accepts a single message as well as a collection of messages
+            node_output = {**node_output, "messages": [messages]}
+
+        return LanggraphWrapperOutput.model_validate(node_output)
 
     @staticmethod
     def convert_to_str(value: LanggraphWrapperOutput) -> str:
@@ -191,6 +224,16 @@ class LanggraphWrapperFunction(Function[LanggraphWrapperInput, LanggraphWrapperO
         """Convert LanggraphWrapperOutput to ChatResponseChunk."""
         text: str = value.messages[-1].text if value.messages else ""
         return ChatResponseChunk.from_string(text)
+
+
+def split_graph_path(graph: str) -> tuple[str, str]:
+    """Split a graph reference into its module path and graph name."""
+    module_path, separator, name = graph.rpartition(":")
+    if not separator or not module_path or not name:
+        raise ValueError(f"Graph definition path '{graph}' must contain a non-empty module path and graph name "
+                         "separated by a colon (e.g., '/path/to/module.py:graph_name').")
+
+    return module_path, name
 
 
 @register_function(config_type=LanggraphWrapperConfig, framework_wrappers=[LLMFrameworkEnum.LANGCHAIN])
@@ -227,14 +270,7 @@ async def register(config: LanggraphWrapperConfig, b: Builder):
                     f"Env '{config.env}' is not a valid type. At the moment, we only support strings and dictionaries.")
 
         # Now process the graph.
-        # Check that config.graph contains exactly one colon
-        if config.graph.count(":") != 1:
-            raise ValueError(
-                f"Graph definition path '{config.graph}' must contain exactly one colon to split module and name "
-                f"(e.g., '/path/to/module.py:graph_name'). Found {config.graph.count(':')}.")
-
-        # Split the graph path into module and name
-        module_path, name = config.graph.rsplit(":", 1)
+        module_path, name = split_graph_path(config.graph)
 
         unique_module_name = f"langgraph_workflow_{uuid.uuid4().hex[:8]}"
 

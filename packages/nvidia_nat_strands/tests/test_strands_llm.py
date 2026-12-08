@@ -62,6 +62,19 @@ class TestOpenAIStrands:
         async with openai_strands(openai_config, mock_builder):
             mock_model.assert_called_once()
 
+    @pytest.mark.parametrize("max_retries", [0, 3, 10], ids=["zero", "custom", "default"])
+    async def test_openai_strands_passes_max_retries(self,
+                                                     mock_async_openai: MagicMock,
+                                                     mock_builder: MagicMock,
+                                                     max_retries: int):
+        """max_retries from the config must reach the AsyncOpenAI client instead of being dropped."""
+        config = OpenAIModelConfig(model_name="gpt-4", max_retries=max_retries)
+
+        async with openai_strands(config, mock_builder):
+            pass
+
+        assert mock_async_openai.call_args.kwargs["max_retries"] == max_retries
+
     @pytest.mark.asyncio
     async def test_openai_strands_with_params(self, mock_model, openai_config, mock_builder):
         """Test openai_strands with additional parameters."""
@@ -139,6 +152,41 @@ class TestBedrockStrands:
             async with bedrock_strands(bedrock_config_wrong_api, mock_builder):
                 pass
         mock_model.assert_not_called()
+
+    @patch("boto3.Session")
+    @patch("strands.models.bedrock.BedrockModel")
+    async def test_credentials_profile_builds_boto_session(self,
+                                                           mock_model: MagicMock,
+                                                           mock_session: MagicMock,
+                                                           mock_builder: MagicMock):
+        """A configured profile reaches Bedrock through a boto3 session that also carries the region."""
+        config = AWSBedrockModelConfig(
+            model_name="anthropic.claude-3-sonnet-20240229-v1:0",
+            region_name="eu-west-1",
+            credentials_profile_name="my-profile",
+        )
+
+        # pylint: disable=not-async-context-manager
+        async with bedrock_strands(config, mock_builder):
+            mock_session.assert_called_once_with(profile_name="my-profile", region_name="eu-west-1")
+            kwargs = mock_model.call_args.kwargs
+            assert kwargs["boto_session"] is mock_session.return_value
+            assert "region_name" not in kwargs
+
+    @patch("boto3.Session")
+    @patch("strands.models.bedrock.BedrockModel")
+    async def test_no_boto_session_without_credentials_profile(self,
+                                                               mock_model: MagicMock,
+                                                               mock_session: MagicMock,
+                                                               bedrock_config: AWSBedrockModelConfig,
+                                                               mock_builder: MagicMock):
+        """Without a profile, the region goes to BedrockModel directly and the default credential chain applies."""
+        # pylint: disable=not-async-context-manager
+        async with bedrock_strands(bedrock_config, mock_builder):
+            mock_session.assert_not_called()
+            kwargs = mock_model.call_args.kwargs
+            assert kwargs["region_name"] == "us-east-1"
+            assert "boto_session" not in kwargs
 
 
 class TestNIMStrands:
@@ -405,7 +453,8 @@ class TestPatchLLMBasedOnConfig:
         config = TestConfigWithRetry(model_name="gpt-4",
                                      num_retries=3,
                                      retry_on_status_codes=[500, 502],
-                                     retry_on_errors=["timeout"])
+                                     retry_on_errors=["timeout"],
+                                     retry_max_wait=10.0)
 
         mock_patched_client = MagicMock()
         mock_patch_retry.return_value = mock_patched_client
@@ -415,9 +464,25 @@ class TestPatchLLMBasedOnConfig:
         # Verify retry patching was called
         mock_patch_retry.assert_called_once_with(mock_client,
                                                  retries=3,
+                                                 max_wait=10.0,
                                                  retry_codes=[500, 502],
                                                  retry_on_messages=["timeout"])
         assert result == mock_patched_client
+
+    @patch("nat.plugins.strands.llm.patch_with_retry")
+    def test_patch_llm_with_retry_mixin_disabled(self, mock_patch_retry: MagicMock, mock_client: MagicMock):
+        """Test client is not patched when do_auto_retry is False."""
+        from nat.data_models.retry_mixin import RetryMixin
+
+        class TestConfigWithRetry(OpenAIModelConfig, RetryMixin):
+            pass
+
+        config = TestConfigWithRetry(model_name="gpt-4", do_auto_retry=False)
+
+        result = _patch_llm_based_on_config(mock_client, config)
+
+        mock_patch_retry.assert_not_called()
+        assert result == mock_client
 
     @patch("nat.plugins.strands.llm.patch_with_thinking")
     def test_patch_llm_with_thinking_mixin(self, mock_patch_thinking, mock_client):
@@ -481,6 +546,7 @@ class TestPatchLLMBasedOnConfig:
         # Verify retry patching was called first on the original client
         mock_patch_retry.assert_called_once_with(mock_client,
                                                  retries=3,
+                                                 max_wait=60.0,
                                                  retry_codes=[500, 502],
                                                  retry_on_messages=["timeout"])
 
