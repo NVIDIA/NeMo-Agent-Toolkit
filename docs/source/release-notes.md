@@ -38,7 +38,7 @@ This section contains the release notes for [NeMo Agent Toolkit](./index.md).
 * Resume an interrupted `nat eval` run using completed items saved on disk.
 * Respect the provider's `Retry-After` header when retrying requests.
 
-Refer to the [changelog](https://github.com/NVIDIA/NeMo-Agent-Toolkit/blob/release/1.10/CHANGELOG.md) for the complete list of changes.
+Refer to the [changelog](https://github.com/NVIDIA/NeMo-Agent-Toolkit/blob/main/CHANGELOG.md) for the complete list of changes.
 
 ## Known Issues
 - Refer to [https://github.com/NVIDIA/NeMo-Agent-Toolkit/issues](https://github.com/NVIDIA/NeMo-Agent-Toolkit/issues) for an up to date list of current issues.
