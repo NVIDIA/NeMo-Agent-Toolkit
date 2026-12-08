@@ -18,4 +18,10 @@ limitations under the License.
 ![NVIDIA NeMo Agent Toolkit](https://raw.githubusercontent.com/NVIDIA/NeMo-Agent-Toolkit/main/docs/source/_static/banner.png "NeMo Agent Toolkit banner")
 
 # NVIDIA NeMo Agent Toolkit — Google ADK Subpackage
+
+> **End-of-Life Notice**
+>
+> NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+> See the [Migration Guide](https://docs.nvidia.com/nemo/agent-toolkit/latest/resources/migration-guide.html#nemo-agent-toolkit-deprecation) for alternatives.
+
 Subpackage providing Google ADK integration for the NVIDIA NeMo Agent Toolkit.

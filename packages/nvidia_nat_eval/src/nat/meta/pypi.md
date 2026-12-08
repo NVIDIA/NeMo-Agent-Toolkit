@@ -19,6 +19,11 @@ limitations under the License.
 
 # NVIDIA NeMo Agent Toolkit Eval Subpackage
 
+> **End-of-Life Notice**
+>
+> NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+> See the [Migration Guide](https://docs.nvidia.com/nemo/agent-toolkit/latest/resources/migration-guide.html#nemo-agent-toolkit-deprecation) for alternatives.
+
 Subpackage for evaluation support in NeMo Agent Toolkit.
 
 This package provides evaluation-specific components and CLI commands under `nat.plugins.eval`.

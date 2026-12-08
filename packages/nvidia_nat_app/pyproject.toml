@@ -31,7 +31,7 @@ name = "nvidia-nat-app"
 dynamic = ["version", "dependencies", "optional-dependencies"]
 requires-python = ">=3.11,<3.14"
 description = "Framework-agnostic Agent Performance Primitives (APP) providing reusable building blocks that accelerate agentic applications."
-readme = "src/nat_app/meta/pypi.md"
+readme = "src/meta/pypi.md"
 keywords = ["ai", "agents", "performance", "primitives", "agentic", "nvidia", "graph", "optimization"]
 license = { text = "Apache-2.0" }
 authors = [{ name = "NVIDIA Corporation" }]

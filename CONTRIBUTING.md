@@ -15,4 +15,6 @@ See the License for the specific language governing permissions and
 limitations under the License.
 -->
 
-Refer to the [Contributing to NeMo Agent Toolkit](./docs/source/resources/contributing/index.md) guide.
+NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+
+The [contribution guidelines](./docs/source/resources/contributing/index.md) are available for reference.

@@ -18,6 +18,343 @@ limitations under the License.
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## [1.10.0] - 2026-12-07
+
+NVIDIA NeMo Agent Toolkit has reached end of life. The project no longer accepts contributions or receives updates.
+
+### 🚨 Breaking Changes
+* remove(core): drop the unused url_join utility by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2256
+* fix(core): stop parsing environment variable values as YAML text by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2325
+* fix(fastapi): send a mid-stream workflow failure as an SSE error event by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2458
+* Upgrade dependencies and retire the Ragas integration by @willkill07 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2357
+### ✨ New Features
+* Add OTel exporter for weave + example config by @zbirenbaum in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/1827
+* feat(fastapi): cap step payloads and optimize token streaming by @sankhyanreyansh in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2179
+* Trace middleware, guardrails and rail LLM calls by @armstrongsam25 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2288
+* feat(eval): keep finished items on disk and resume an interrupted nat eval by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2394
+* feat(retry): wait for the provider's Retry-After before retrying by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2450
+### 🔧 Improvements
+* tests: share the structured streaming-chunk fixture across defense middleware tests by @ColinM-sys in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2340
+* enhancement: make FastAPI session concurrency configurable by @willkill07 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2436
+* fix(deps): unblock patched Pillow and LiteLLM by @willkill07 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2491
+* Update UI submodule to latest upstream main by @willkill07 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2496
+* fix(deps): enforce patched pip, Transformers, and protobuf versions by @willkill07 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2498
+* fix(strands_demo): use a live Bedrock model in example configs by @pcbeingused33 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2562
+### 🐛 Bug Fixes
+* fix(core): support zero-argument functions by @mikemikimike in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2191
+* fix(langchain): support Windows graph paths by @mikemikimike in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2192
+* fix(core): do not expand ${VAR} references a second time inside env values by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2242
+* fix: close workflow-owned file logging handlers by @1fanwang in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2240
+* fix: wake all producer-consumer queue waiters on close by @deepujain in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2239
+* fix(middleware): Guard the last user message of chat requests by @Shubham-Padkonde in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2237
+* fix(security): analyze defense middleware stream chunks as text by @CodeAlex52 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2236
+* fix(core): isolate retry context per call chain instead of per instance by @AmirF194 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2178
+* fix: Preserve optional defaults in ADK tool signatures by @mikemikimike in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2186
+* fix: recover ReAct payload from empty/think-wrapped thoughts (#1611) by @cestercian in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2227
+* fix: respect do_auto_retry in LLM, embedder, and memory framework adapters by @pranaysb in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2215
+* Fix truncate_string exceeding max_length for small limits by @AnishPatel526 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2221
+* fix(core): support union types in DecomposedType.is_instance by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2225
+* fix(core): report the full field path in config validation errors by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2249
+* Fix evaluation with a null dataset filter by @LittleYier in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2251
+* fix(opentelemetry): support authentication on the MLflow telemetry exporter by @deepujain in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2246
+* fix(core): return NotImplemented from HashableBaseModel comparisons with other types by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2244
+* fix(cli): keep object store config defaults for options left unset by @dfedoryshchev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2253
+* fix(core): let TypeConverter return a converted None by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2255
+* fix(core): return the last yielded value from a sync generator in ainvoke_any by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2257
+* fix(observability): write file exporter traces as UTF-8 by @MohammedAlkindi in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2259
+* fix(core): reject an empty messages list in ChatRequest by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2262
+* fix(core): dump pydantic tool inputs and keep empty input messages in the ATIF converter by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2263
+* fix(core): give a Span created without a context a default SpanContext by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2265
+* fix(core): raise a clear error for empty or non-mapping config files by @iarjunganesh in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2270
+* fix(langchain): parse JSON ReAct actions instead of accepting them as final answers by @CodeAlex52 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2275
+* fix(observability): round a float second to the nearest nanosecond by @SashaMIT in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2279
+* fix(langchain): keep verify_ssl out of Dynamo ChatOpenAI kwargs by @MohammedAlkindi in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2284
+* fix(eval): fail only the timed-out item in remote evaluation by @MohammedAlkindi in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2285
+* Preserve queue wakeup handoff when a waiter is cancelled by @sylvesterkaczmarek in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2290
+* fix(core): stop reactive observers and subjects after errors by @iarjunganesh in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2292
+* fix(tool-calling-agent): report token usage on streamed chat completions by @cagyirey in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2287
+* fix(mcp): support non-string and reserved-name enum values by @MohammedAlkindi in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2286
+* fix(core): make remove_r1_think_tags actually remove think blocks by @PerryLink in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2293
+* fix(core): scope CacheMiddleware entries to the calling function by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2295
+* fix(core): handle typing.Union return types in TypeConverter by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2297
+* fix(core): raise TimeoutMiddleware timeouts only for its own deadline by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2299
+* fix(data-flywheel): pass the Elasticsearch password as a plain string by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2301
+* fix(opentelemetry): pass resource_attributes to the Langfuse, LangSmith and Patronus exporters by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2303
+* fix(eval): ignore items without steps when computing total runtime by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2305
+* fix(crewai): pair profiler end events with their start events by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2307
+* fix(core): preserve streaming retry exceptions on empty replay by @cestercian in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2226
+* fix(security): render guardrails stream chunks as text instead of reprs by @CodeAlex52 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2308
+* fix(core): match converter source types without raw isinstance by @CodeAlex52 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2310
+* fix(rewoo): return the no-input message instead of crashing on it by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2312
+* fix(rewoo): accept every ToolMessage content shape a tool can return by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2314
+* fix(cli): accept a decimal --override for a setting written as an integer by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2327
+* fix(bedrock): honor credentials_profile_name in the Strands and LlamaIndex clients by @ayeshachohan in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2318
+* fix(eval): skip completed items with list outputs without crashing by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2320
+* fix(langchain): stop writing a placeholder tool_call_id on tool messages by @amriksingh0786 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2323
+* fix(eval): keep json dataset values as written by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2332
+* fix(optimizer): pick the balanced Pareto trial in harmonic mode by @dfedoryshchev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2341
+* fix(profiler): count only LLM_START events in get_common_prefixes by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2339
+* fix(eval): pair LLM start and end events by UUID for the LLM latency by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2338
+* fix(milvus): return every page from the iterator search by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2337
+* fix(customizer): keep tool call ids on DPO prompt messages by @amriksingh0786 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2330
+* fix(openpipe): send tool results as tool messages, not assistant turns by @amriksingh0786 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2329
+* fix(eval): use output_dir for an output section without dir by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2344
+* fix(cli): remove the ignored --db option from nat object-store mysql by @iarjunganesh in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2349
+* fix(mem0): keep run_id in the caller's memory item metadata by @iarjunganesh in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2347
+* fix(observability): resolve the OpenInference span kind from the configured span prefix by @Winoren in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2345
+* fix(core): resolve union targets in DecomposedType.is_subtype by @CodeAlex52 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2309
+* Pair profiler LLM latency events by UUID by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2354
+* Write eval output when no evaluator returns a result by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2352
+* fix(core): keep the event loop responsive during JobStore cleanup by @CrstalLi02 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2356
+* fix(github): send get_issue label filters as one comma-separated value by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2359
+* Keep explicit null for required MCP tool arguments by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2361
+* fix(s3): respect the resolved region when creating buckets by @xili-ljs in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2373
+* fix(mcp): resolve local $ref in MCP tool input schemas by @SergeevDmitry in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2375
+* fix(router): prefer the longest branch name in the response by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2371
+* fix(a365): keep auth_token when nat serve reloads the config by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2369
+* fix(agents): stop agents at max_tool_calls / max_iterations by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2365
+* fix(agents): honor two ignored options in per_user_react_agent by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2367
+* fix(agents): stop ReAct from re-running a tool after a parsing failure by @hesam-shams in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2380
+* fix(github): read commit and tag links in github_files_tool by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2382
+* fix(mcp): accept tuple arrays in MCP tool input schemas by @Revinand in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2391
+* fix(mcp): return the text of embedded resources from MCP tool calls by @SergeevDmitry in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2389
+* Keep the pinned version and wheel paths in nat registry pull by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2387
+* fix: publish the wheel that was just built in build_wheel by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2396
+* fix(deps): declare packaging as a dependency of nvidia-nat-core by @WeAreResilience in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2392
+* fix(server): keep the observability trace ID out of /generate/full answers by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2402
+* fix(cli): match the generated config _type to the registered name by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2399
+* fix(registry): stop blocking the event loop on subprocesses by @Sathwik-giddi in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2273
+* fix(agents): report the token usage the model reported by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2377
+* fix(core): keep expanded credentials out of YAML error diagnostics by @kskszq in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2324
+* fix(agents): use the configured description for the reasoning agent by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2404
+* fix(adk): apply the retry and thinking options to ADK clients by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2406
+* fix(llm): keep automatic retries when a thinking prompt is set by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2408
+* fix(profiler): build prediction trie paths the way the runtime looks them up by @dfedoryshchev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2414
+* fix(cli): make nat info channels --type filter the channel list by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2413
+* fix(semantic_kernel): send the config's sampling options and max_retries by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2410
+* fix(settings): keep registry channel tokens when saving settings by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2400
+* fix(a2a): exit non-zero when a nat a2a client command fails by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2417
+* fix(server): pass the text of content parts to str workflows by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2418
+* fix(react_agent): name the model when the backend rejects an override by @WeAreResilience in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2428
+* fix(cli): exit non-zero when nat workflow commands fail by @WeAreResilience in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2426
+* fix(a2a): return the status message text for failed and input-required tasks by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2420
+* fix(runtime): end the root workflow span when a run fails or is cancelled by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2422
+* fix(github): run the since validator on GithubGetIssueModel by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2384
+* fix(observability): mark the span of a function that raised as failed by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2424
+* fix(mysql): build the object store when username or password is unset by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2431
+* fix(core): handle cycles when clearing retry exception tracebacks by @iarjunganesh in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2435
+* fix(react_agent): stream the same answer as single_fn by @hesam-shams in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2433
+* fix(mcp): alias MCP tool properties that pydantic cannot use as field names by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2442
+* fix(crewai): keep verify_ssl out of crewai.LLM kwargs by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2440
+* fix(mcp,fastmcp): match function groups in tool_names with the `__` separator by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2445
+* fix(eval): skip blank lines in jsonl datasets by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2449
+* fix(settings): let --config_file override saved channel settings by @PerryLink in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2452
+* fix(observability): keep batching spans after the first run by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2454
+* fix(builder): let MCP servers publish group functions without include by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2456
+* fix(logging): let configured logging handlers receive records below the CLI log level by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2460
+* fix(fastapi): drop intermediate steps queued after a failed stream closes its queue by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2462
+* fix(bedrock): keep the "None" region out of the LangChain and LlamaIndex clients by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2464
+* fix(agents): keep the word "observation" inside a ReAct action input by @alphasafal in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2467
+* fix(cli): don't log expanded config when --override by @praann07 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2443
+* fix(tools): register every built-in tool when langchain-core is not installed by @Sonica-B in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2474
+* fix(mcp): return a timezone-aware token expiry from the service account provider by @AkshayShah03 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2476
+* fix(memmachine): pass user, agent and session ids as memory metadata by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2472
+* Record only automatic_retries sleeps in test_retry_after by @Oussama-zbir in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2488
+* fix(optimizer): pick the Optuna suggest method from low, high and step by @v0ropaev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2483
+* fix(builder): move framework instrumentation into core so tracing works without nvidia-nat-profiler by @Somay-kousis in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2469
+* fix(strands): report cacheReadInputTokens as cached_tokens in the profiler by @pcbeingused33 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2486
+* Set `EvalOutputItem.error` when a custom evaluator fails on an item by @Oussama-zbir in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2479
+* fix(cli): reject workflow names that are not valid Python package names by @akshat-lakhera in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2470
+* fix(observability): overwrite the trace file once, not on every run by @dfedoryshchev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2480
+* fix(eval): validate question columns and support non-string questions by @hardikkaurani in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2477
+* fix(mcp): validate the token resource when no audience is configured by @playb0t in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2497
+* feat(eval): surface evaluator error counts in EvalOutput and nat eval summary by @Oussama-zbir in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2495
+* fix(react_agent): raise on truncated LLM output (finish_reason='length') by @WeAreResilience in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2519
+* fix(app): treat a membership test on the state as a read of the key by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2513
+* fix(app): order cycle nodes topologically in cycle_node_order by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2505
+* fix(eval): reject empty datasets before size adjustment by @FOWEPJF255 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2494
+* fix(customizer): skip DPO pairs with tied scores by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2517
+* fix(core): read cached and reasoning tokens from nested usage details by @pcbeingused33 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2523
+* fix(app): keep the outgoing edges of partial and opaque nodes in the schedule by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2507
+* fix(profiler): keep the LLM_START text in prefix span call nodes by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2500
+* fix(atif): keep Anthropic and Gemini system prompts in ATOF conversion by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2502
+* fix(api_server): use creation-time WebSocket message timestamps by @sarankumar1325 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2527
+* fix(app): record state.update, pop and setdefault called on the state object by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2511
+* fix(github): honor line references in ?plain=1 links in github_files_tool by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2525
+* fix(phoenix): parent unresolved ATIF spans to the workflow span by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2515
+* fix(atif): map OpenAI image_url content parts to ATIF multimodal image parts by @hardikkaurani in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2520
+* fix: await deferred redaction callback results by @Yushu-Li in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2535
+* fix(security): format empty-output error message in red teaming evaluator by @sarankumar1325 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2530
+* fix(langchain): make the local HuggingFace embedder work with its defaults by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2529
+* fix(app): order a read before a later write of the same field by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2509
+* fix(phoenix): read step-level tool metadata and per-call tool timings in the ATIF exporter by @anishmehta24 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2533
+* fix(s3): do not fail delete_object on versioned buckets by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2544
+* fix(ttc): build llm_based_plan_selection with the workflow builder by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2548
+* fix(alert_triage_agent): launch triage runs with a config file that exists by @trackoor in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2538
+* fix(langchain): support endpoint_url and timeout in HuggingFace embedder by @Bhumit267 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2542
+* fix(atif): support string and snake_case Gemini system instructions by @hardikkaurani in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2555
+* fix(tool_calling_agent): do not run tool calls from a cut-off reply by @simin-yuan in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2551
+* fix(react_agent): do not run native tool calls from a cut-off reply by @simin-yuan in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2553
+* fix(profiler): pass common prefixes to prefix span analysis by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2559
+* fix(ttc): use temperature midpoint when single_shot_multi_plan generates one plan by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2557
+* fix(adk): pass max_retries to the ADK OpenAI and Dynamo clients by @pcbeingused33 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2561
+* fix(llama_index): count Anthropic cache_read_input_tokens as cached tokens by @pcbeingused33 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2564
+* fix(crewai): tolerate streaming LLM responses in profiler by @pcbeingused33 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2573
+* fix(langchain): pass top_k to the Milvus LangChain retriever by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2570
+* fix(autogen): record token usage and positional messages in the profiler by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2568
+* fix(a2a): serve per-user workflows from the A2A front end by @EnesYilmazcode in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2167
+* fix(mcp,fastmcp): serve per-user workflows from MCP front ends by @BarneyChambers in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2170
+* fix(strands): pass max_retries to the OpenAI client by @pcbeingused33 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2575
+* fix(semantic_kernel): keep streaming working under the profiler and record total tokens by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2572
+* fix(langchain): request streaming token usage for Azure OpenAI client by @pcbeingused33 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2574
+* fix(middleware): apply all policies to every component client by @willkill07 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2579
+* fix(auth): isolate introspection cache entries by full token by @willkill07 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2580
+* fix(agno): re-raise litellm.completion errors from the profiler by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2583
+* fix(llama_index): close the LLM step for failed and completion calls by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2585
+* fix(llama_index): record the text of chat responses that hold reasoning or tool-call blocks by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2591
+* fix(langchain): keep langgraph_wrapper streaming without node messages by @hskhyl in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2587
+* fix(adk): close failed steps and record streamed LLM calls in the profiler by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2589
+* fix(eval): use the --user_id given to nat eval for workflow sessions by @David-Wu1119 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2593
+* fix(eval): evaluate items with ATIF-only evaluators on /evaluate/item by @David-Wu1119 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2592
+* fix(langchain): close failed tool and chain steps in the profiler by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2598
+* fix(crewai): close failed LLM and tool steps in the profiler by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2599
+* fix(crewai): record streamed LLM calls in the profiler by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2603
+* fix(eval): checkpoint trajectory steps that hold non-JSON values by @0z5a in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2607
+* fix(security): keep red teaming results when the evaluator fails on an item by @siddhant-rajhans in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2610
+* fix(strands): close tool steps that a hook cancels or interrupts by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2605
+* fix(core): keep backslashes in config values that have no ${...} reference by @0z5a in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2622
+* fix(security): reject a red teaming target_field that matches an object, a list or null by @siddhant-rajhans in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2620
+* fix(profiler): skip an unreachable sizing target instead of failing the calculation by @udsy19 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2618
+* fix(optimizer): keep grid search range values within high by @udsy19 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2617
+* fix(mcp): fetch every page of tools from paginated MCP servers by @saquibjawedbit in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2614
+* fix(eval): put trajectory scores recovered from judge parser errors on the 0 to 1 scale by @siddhant-rajhans in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2612
+* fix(finetuning): strip logprobs from input messages by @efegokdemir in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2624
+* fix(crewai): record async LLM calls in the profiler by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2627
+* fix(mcp): list every page in `nat mcp client tool list --direct` by @YusefSyed in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2630
+* fix(langchain): return Exa highlights when text content is disabled by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2633
+* fix(milvus): keep the content field in the iterator search and leave output_fields untouched by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2632
+* fix(auth): send the client secret value on OAuth2 token refresh by @dfedoryshchev in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2626
+* fix(profiler): count LLM steps by llm_call_count in ATIF evaluators by @chuenchen309 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2635
+* fix(eval): report unparseable tunable RAG judge replies as errors by @YusefSyed in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2641
+* fix(security): report no attack success rate when no red teaming evaluation succeeded by @siddhant-rajhans in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2643
+* fix(llama-index): pass base_url as api_base to the OpenAI embedder by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2653
+* fix(memmachine): return the text of semantic memories from search by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2649
+* fix(rag): keep NIM API keys as secrets when building the NVIDIA RAG config by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2647
+* fix(langchain): pass the Milvus content field as text_field in the LangChain retriever by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2646
+* fix(agno): build the Agno LiteLLM client without unsupported arguments by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2651
+* fix(llama-index): forward top_p and seed to the LlamaIndex LLM clients by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2654
+* fix(llama-index): apply the Bedrock base_url to the boto3 client by @abhishekacharya200 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2655
+* fix(ttc): read scores followed by a period and skip think blocks in the plan scorer by @ShivamSharma43 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2685
+* Preserve structured evaluation rows without dataset IDs by @ZedingZhang in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2679
+* fix(agents): give number or boolean tool inputs their declared type by @chaitanya0305 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2677
+* fix(core): do not replay the first request's context in per-user workflows by @chaitanya0305 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2671
+* fix(weave): apply redact_keys when redact_pii is off by @leninworld in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2661
+* fix(fastapi): keep the request session open while a streaming route runs the workflow by @chaitanya0305 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2683
+* Exclude prompt candidates with missing objectives from GA selection by @ZedingZhang in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2681
+* fix(tool_calling_agent): keep the truncation retry budget per request by @chaitanya0305 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2675
+* fix(fastapi): deliver HITL answers to restored workflow after reconnect by @chaitanya0305 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2673
+* fix(mcp): preserve the OAuth client and resource through exchange by @playb0t in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2665
+* fix(mcp): scope stored OAuth grants to the client registration by @playb0t in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2666
+* fix(agno): record async LiteLLM calls in the profiler by @chuenchen309 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2669
+* fix(tools): use Pydantic v2 for Milvus document search by @dcaayushd in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2691
+* fix(mcp): verify the authorization server issuer for pre-registered clients by @playb0t in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2667
+* fix(profiler): handle workflow runtimes for empty traces by @dcaayushd in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2696
+* fix(atif): convert integer ATOF timestamps to UTC by @dcaayushd in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2689
+* fix(s3): clean up clients after failed store initialization by @dcaayushd in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2693
+* fix(opentelemetry): export spans that carry events by @dundysm in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2702
+### 📝 Documentation Updates
+* Update links to the ATOF specification in NVIDIA NeMo Relay.
+* docs: document nat serve /health endpoint in REST API guide by @valter-silva-au in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2094
+* docs: correct file:// loading rules for prompts and other fields by @iarjunganesh in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2268
+* docs: add Memanto third-party memory plugin by @het0814 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2350
+* docs: add NeMo Agent Toolkit deprecation notices and migration guidance by @exactlyallan in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2437
+* docs: list AffixIO NeMo plugin as a third-party plugin by @AffixIO in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2446
+* docs: add HOL Guard third-party plugin by @kantorcodes in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2271
+* Add deprecation notices for new issues and pull requests by @willkill07 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2549
+* docs: add bhived third-party memory plugin by @yossufyahya2000 in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2566
+* fix(docs): broken links in example notebooks and READMEs by @pratikgx in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2601
+* fix(docs): use multipart uploads and port 8000 in file server examples by @akashdeep62992-star in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2687
+### Other Changes
+* Forward-merge release/1.9 into develop by @rapids-bot[bot] in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2199
+* Forward-merge release/1.9 into develop by @rapids-bot[bot] in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2205
+* Forward-merge release/1.9 into develop by @rapids-bot[bot] in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2207
+* Forward-merge release/1.9 into develop by @rapids-bot[bot] in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2210
+* Forward-merge release/1.9 into develop by @rapids-bot[bot] in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2211
+* Forward-merge release/1.9 into develop by @rapids-bot[bot] in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2217
+* Forward-merge release/1.9 into develop by @rapids-bot[bot] in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2218
+* Forward-merge release/1.9 into develop by @rapids-bot[bot] in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2219
+
+### New Contributors
+* @zbirenbaum made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/1827
+* @mikemikimike made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2191
+* @valter-silva-au made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2094
+* @anishmehta24 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2242
+* @1fanwang made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2240
+* @deepujain made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2239
+* @Shubham-Padkonde made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2237
+* @CodeAlex52 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2236
+* @AmirF194 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2178
+* @cestercian made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2227
+* @LittleYier made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2251
+* @dfedoryshchev made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2253
+* @iarjunganesh made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2270
+* @SashaMIT made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2279
+* @sylvesterkaczmarek made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2290
+* @cagyirey made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2287
+* @PerryLink made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2293
+* @v0ropaev made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2312
+* @Somay-kousis made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2327
+* @ayeshachohan made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2318
+* @amriksingh0786 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2323
+* @armstrongsam25 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2288
+* @Winoren made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2345
+* @het0814 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2350
+* @CrstalLi02 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2356
+* @abhishekacharya200 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2359
+* @xili-ljs made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2373
+* @SergeevDmitry made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2375
+* @hesam-shams made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2380
+* @Revinand made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2391
+* @WeAreResilience made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2392
+* @Sathwik-giddi made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2273
+* @kskszq made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2324
+* @AffixIO made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2446
+* @alphasafal made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2467
+* @praann07 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2443
+* @Sonica-B made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2474
+* @AkshayShah03 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2476
+* @Oussama-zbir made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2488
+* @pcbeingused33 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2486
+* @akshat-lakhera made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2470
+* @kantorcodes made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2271
+* @hardikkaurani made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2477
+* @playb0t made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2497
+* @FOWEPJF255 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2494
+* @sarankumar1325 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2527
+* @Yushu-Li made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2535
+* @ShivamSharma43 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2548
+* @trackoor made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2538
+* @Bhumit267 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2542
+* @simin-yuan made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2551
+* @yossufyahya2000 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2566
+* @BarneyChambers made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2170
+* @hskhyl made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2587
+* @David-Wu1119 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2593
+* @pratikgx made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2601
+* @0z5a made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2607
+* @siddhant-rajhans made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2610
+* @udsy19 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2618
+* @saquibjawedbit made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2614
+* @efegokdemir made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2624
+* @YusefSyed made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2630
+* @chuenchen309 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2635
+* @ZedingZhang made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2679
+* @chaitanya0305 made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2677
+* @leninworld made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2661
+* @akashdeep62992-star made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2687
+* @dcaayushd made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2691
+* @dundysm made their first contribution in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2702
+
 ## [1.9.0] - 2026-09-10
 ### 🚨 Breaking Changes
 * chore: Remove `local_sandbox` by @dagardner-nv in https://github.com/NVIDIA/NeMo-Agent-Toolkit/pull/2194
